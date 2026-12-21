@@ -12,11 +12,66 @@ class User {
 
 class Attendance {
   final String shiftStart;
+  final String shiftEnd;
   final String? checkedInAt;
-  Attendance({required this.shiftStart, this.checkedInAt});
+  final String? checkedOutAt;
+  final List<String> sitesToday;
+  Attendance({
+    required this.shiftStart,
+    required this.shiftEnd,
+    this.checkedInAt,
+    this.checkedOutAt,
+    this.sitesToday = const [],
+  });
   factory Attendance.fromJson(Map<String, dynamic> j) => Attendance(
     shiftStart: j['shift_start'] as String,
+    shiftEnd: j['shift_end'] as String,
     checkedInAt: j['checked_in_at'] as String?,
+    checkedOutAt: j['checked_out_at'] as String?,
+    sitesToday: ((j['sites_today'] as List?) ?? const []).cast<String>(),
+  );
+}
+
+class AttendanceLog {
+  final int id;
+  final String at;
+  final String siteName;
+  final int distanceM;
+  AttendanceLog({
+    required this.id,
+    required this.at,
+    required this.siteName,
+    required this.distanceM,
+  });
+  factory AttendanceLog.fromJson(Map<String, dynamic> j) => AttendanceLog(
+    id: j['id'] as int,
+    at: j['at'] as String,
+    siteName: j['site_name'] as String,
+    distanceM: j['distance_m'] as int,
+  );
+}
+
+class AttendanceDay {
+  final String date;
+  final AttendanceLog? checkIn;
+  final AttendanceLog? checkOut;
+  final int lateMinutes;
+  final int overtimeMinutes;
+  AttendanceDay({
+    required this.date,
+    this.checkIn,
+    this.checkOut,
+    required this.lateMinutes,
+    required this.overtimeMinutes,
+  });
+  static AttendanceLog? _log(Object? j) =>
+      j == null ? null : AttendanceLog.fromJson(j as Map<String, dynamic>);
+  factory AttendanceDay.fromJson(Map<String, dynamic> j) => AttendanceDay(
+    date: j['date'] as String,
+    checkIn: _log(j['check_in']),
+    checkOut: _log(j['check_out']),
+    lateMinutes: j['late_minutes'] as int,
+    overtimeMinutes: j['overtime_minutes'] as int,
   );
 }
 

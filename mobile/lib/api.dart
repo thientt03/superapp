@@ -33,10 +33,11 @@ class ApiClient {
   Future<dynamic> _send(
     Future<http.Response> Function(Map<String, String> headers) call, {
     bool notify = true,
+    Duration timeout = const Duration(seconds: 10),
   }) async {
     final sent = token;
     final res = await call({if (sent != null) 'Authorization': 'Bearer $sent'})
-        .timeout(const Duration(seconds: 10));
+        .timeout(timeout);
     dynamic body;
     try {
       body = jsonDecode(utf8.decode(res.bodyBytes));
@@ -62,11 +63,36 @@ class ApiClient {
         as Map<String, dynamic>,
   );
 
-  Future<Attendance> checkIn() async => Attendance.fromJson(
+  /// kind: 'in' hoặc 'out'; proof là ảnh + GPS từ captureProof().
+  Future<AttendanceDay> checkAttendance(
+    String kind,
+    Map<String, dynamic> proof,
+  ) async => AttendanceDay.fromJson(
     (await _send(
-      (h) => _client.post(_u('/api/attendance/check-in'), headers: h),
+      (h) => _client.post(
+        _u(kind == 'in' ? '/api/attendance/check-in' : '/api/attendance/check-out'),
+        headers: {...h, 'Content-Type': 'application/json'},
+        body: jsonEncode(proof),
+      ),
+      timeout: const Duration(seconds: 60), // ảnh ~0.5 MB trên mạng 3G/4G yếu
     )) as Map<String, dynamic>,
   );
+
+  Future<List<AttendanceDay>> fetchMyAttendance(String month) async =>
+      ((await _send(
+                (h) => _client.get(
+                  _u('/api/attendance/me').replace(queryParameters: {'month': month}),
+                  headers: h,
+                ),
+              ))
+              as List)
+          .map((e) => AttendanceDay.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  String photoUrl(int logId) => '$baseUrl/api/attendance/photos/$logId';
+  Map<String, String> get authHeaders => {
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
   Future<void> login(String username, String password) async {
     final b = await _send(
