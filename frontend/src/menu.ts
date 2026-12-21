@@ -46,6 +46,7 @@ export const MENU: MenuEntry[] = [
   group('hr', 'Nhân Sự (HR)', 'id-card text-indigo-400', [
     leaf('/hr/employees', 'Hồ Sơ Nhân Viên', 'users text-indigo-400', () => import('./views/hr/HrEmployeesView.vue')),
     leaf('/hr/timekeeping', 'Chấm Công', 'fingerprint text-blue-400', () => import('./views/hr/HrTimekeepingView.vue')),
+    leaf('/hr/work-sites', 'Điểm Chấm Công & Phân Công', 'location-dot text-teal-400', () => import('./views/hr/HrWorkSitesView.vue')),
     leaf('/hr/shifts', 'Ca Làm & Tăng Ca', 'business-time text-cyan-400', () => import('./views/hr/HrShiftsView.vue')),
     leaf('/hr/leaves', 'Quản Lý Nghỉ Phép', 'plane-departure text-amber-400', () => import('./views/hr/HrLeavesView.vue')),
     leaf('/hr/salary-formula', 'Công Thức Tính Lương', 'square-root-variable text-teal-400', () => import('./views/hr/HrSalaryFormulaView.vue')),

@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { employeeRepo, formulaRepo, lateMinutes, leaveDays, leaveRepo, netSalary, otHours, overtimeRepo, payrollRepo } from '../data'
 import { toasts } from '../toast'
 import HrLeavesView from '../views/hr/HrLeavesView.vue'
@@ -7,13 +7,16 @@ import HrPayrollView from '../views/hr/HrPayrollView.vue'
 import HrShiftsView from '../views/hr/HrShiftsView.vue'
 import HrTimekeepingView from '../views/hr/HrTimekeepingView.vue'
 import HrEmployeesView from '../views/hr/HrEmployeesView.vue'
-import { testRouter } from './helpers'
+import HrWorkSitesView from '../views/hr/HrWorkSitesView.vue'
+import { setToken } from '../auth'
+import { calls, emp, mockFetch, res, testRouter } from './helpers'
 
 beforeEach(() => {
   toasts.value = []
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 const mountView = async (c: Parameters<typeof mount>[0], start = '/') => mount(c, { attachTo: document.body, global: { plugins: [await testRouter(start)] } })
@@ -132,12 +135,62 @@ describe('bảng lương', () => {
 })
 
 describe('chấm công, tăng ca, nhân viên', () => {
-  it('chấm công: Đi Muộn 15p cho 08:15:02, Đúng Giờ cho 07:52:14', async () => {
+  it('chấm công: tải bảng từ API, hiện đi muộn/tăng ca, xem ảnh', async () => {
+    setToken('t')
+    const log = (id: number, at: string) => ({ id, at, site_name: 'Công trình A', distance_m: 35 })
+    const fn = mockFetch((u) => {
+      if (u.includes('/api/attendance/photos/')) return { ok: true, status: 200, blob: async () => new Blob(['x']) }
+      return res(200, [
+        { date: '2026-11-02', employee: emp('u2', 'Trần Thị Hoa'), check_in: log(1, '08:15'), check_out: log(2, '18:30'), late_minutes: 15, overtime_minutes: 90 },
+        { date: '2026-11-02', employee: emp('u3', 'Lê Văn Tùng'), check_in: log(3, '07:52'), check_out: null, late_minutes: 0, overtime_minutes: 0 },
+      ])
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     const w = await mountView(HrTimekeepingView)
     await flushPromises()
-    expect(w.text()).toContain('Đi Muộn 15p')
-    expect(w.text()).toContain('Đúng Giờ')
-    expect(w.text()).toContain('Chưa check-out')
+    expect(calls(fn, 'GET', '/api/attendance?date_from=')).toHaveLength(1)
+    expect(w.text()).toContain('Đi muộn 15p')
+    expect(w.text()).toContain('Tăng ca 1.5h')
+    expect(w.text()).toContain('Đúng giờ')
+    expect(w.text()).toContain('Chưa chấm ra')
+    expect(w.text()).toContain('Công trình A · cách 35 m')
+    await w.find('[aria-label="Xem ảnh lúc 08:15"]').trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/attendance/photos/1')).toHaveLength(1)
+    expect(w.find('img[alt="Ảnh chấm công"]').attributes('src')).toBe('blob:x')
+    w.unmount()
+  })
+
+  it('điểm chấm công: dán toạ độ Google Maps, lưu điểm và phân công KTV', async () => {
+    setToken('t')
+    const site = { id: 1, name: 'Công trình A', address: null, lat: 10.7769, lng: 106.7009, radius_m: 200, active: true }
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'POST') return res(201, {})
+      if (u.includes('/api/work-sites')) return res(200, [site])
+      if (u.includes('/api/site-assignments')) return res(200, [])
+      return res(200, [emp('u2', 'Trần Thị Hoa')])
+    })
+    const w = await mountView(HrWorkSitesView)
+    await flushPromises()
+    expect(w.text()).toContain('Công trình A')
+    await w.findAll('button').find((b) => b.text().includes('Thêm Điểm'))!.trigger('click')
+    await setVal('input[name="name"]', 'Nhà máy B')
+    const lat = document.body.querySelector<HTMLInputElement>('input[name="lat"]')!
+    const ev = new Event('paste', { cancelable: true }) as Event & { clipboardData: unknown }
+    ev.clipboardData = { getData: () => '11.05, 106.66' }
+    lat.dispatchEvent(ev)
+    await flushPromises()
+    await submit()
+    const posted = JSON.parse(String(calls(fn, 'POST', '/api/work-sites')[0]?.[1]?.body))
+    expect(posted).toMatchObject({ name: 'Nhà máy B', lat: 11.05, lng: 106.66, radius_m: 200 })
+
+    await w.findAll('button').find((b) => b.text().includes('Phân Công KTV'))!.trigger('click')
+    await flushPromises()
+    await setVal('select[name="employee_id"]', 'u2')
+    await setVal('select[name="site_id"]', '1')
+    await submit()
+    const a = JSON.parse(String(calls(fn, 'POST', '/api/site-assignments')[0]?.[1]?.body))
+    expect(a).toMatchObject({ employee_id: 'u2', site_id: 1, date_to: null })
     w.unmount()
   })
 
