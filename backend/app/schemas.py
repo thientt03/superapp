@@ -12,7 +12,9 @@ class User(BaseModel):
 
 class Attendance(BaseModel):
     shift_start: str
+    shift_end: str
     checked_in_at: str | None
+    checked_out_at: str | None
 
 
 class Event(BaseModel):
@@ -196,3 +198,62 @@ class LoginRequest(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+Coord = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class WorkSite(BaseModel):
+    id: int
+    name: str
+    address: str | None
+    lat: float
+    lng: float
+    radius_m: int
+    active: bool
+
+
+class WorkSiteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    lat: Annotated[Coord, Field(ge=-90, le=90)]
+    lng: Annotated[Coord, Field(ge=-180, le=180)]
+    radius_m: Annotated[int, Field(ge=20, le=5000)] = 200
+    active: bool = True
+
+
+class WorkSiteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    lat: Annotated[Coord, Field(ge=-90, le=90)] | None = None
+    lng: Annotated[Coord, Field(ge=-180, le=180)] | None = None
+    radius_m: Annotated[int, Field(ge=20, le=5000)] | None = None
+    active: bool | None = None
+
+
+class CheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lat: Annotated[Coord, Field(ge=-90, le=90)]
+    lng: Annotated[Coord, Field(ge=-180, le=180)]
+    accuracy_m: Annotated[Coord, Field(ge=0, le=100_000)]
+    is_mocked: bool = False
+    photo: Annotated[str, Field(min_length=1, max_length=4_200_000)]  # JPEG base64, tối đa ~3 MB
+    device: Annotated[str, Field(max_length=200)] | None = None
+
+
+class AttendanceLog(BaseModel):
+    id: int
+    at: str
+    site_name: str
+    distance_m: int
+
+
+class AttendanceDay(BaseModel):
+    date: str
+    employee: Employee
+    check_in: AttendanceLog | None
+    check_out: AttendanceLog | None
+    late_minutes: int
+    overtime_minutes: int

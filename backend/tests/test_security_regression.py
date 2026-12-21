@@ -14,11 +14,9 @@ anon = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def reset():
-    store._checked_in = None
     auth._tokens.clear()
     auth._fails.clear()
     yield
-    store._checked_in = None
     auth._tokens.clear()
     auth._fails.clear()
 
@@ -26,12 +24,11 @@ def reset():
 def test_bm01_csrf_simple_post_blocked():
     r = anon.post("/api/attendance/check-in", headers={"Origin": "http://evil.example", "Content-Type": "text/plain"})
     assert r.status_code == 401
-    assert store._checked_in is None
 
 
-def test_bm01_login_then_check_in_ok_and_missing_body_login_422():
+def test_bm01_login_then_dashboard_ok_and_missing_body_login_422():
     t = anon.post("/api/auth/login", json={"username": "demo", "password": "demo123"}).json()["access_token"]
-    assert anon.post("/api/attendance/check-in", headers={"Authorization": "Bearer " + t}).status_code == 200
+    assert anon.get("/api/dashboard", headers={"Authorization": "Bearer " + t}).status_code == 200
     assert anon.post("/api/auth/login", json={}).status_code == 422
 
 
