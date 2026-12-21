@@ -27,11 +27,21 @@ def token_for(user_id):
     return {"Authorization": "Bearer " + t}
 
 
+def assign(emp, site=1, start="2026-01-01", end=None):
+    with db.pool().connection() as conn:
+        conn.execute(
+            "INSERT INTO site_assignments (employee_id, site_id, date_from, date_to) VALUES (%s,%s,%s,%s)",
+            (emp, site, start, end),
+        )
+
+
 @pytest.fixture(autouse=True)
 def reset(monkeypatch):
     auth._tokens.clear()
     set_now(monkeypatch, at(8, 5))
     client.headers.update(token_for("u1"))
+    assign("u1")
+    assign("u2")
     yield
     auth._tokens.clear()
 
@@ -154,3 +164,49 @@ def test_check_in_at_inactive_site_rejected():
     finally:
         with db.pool().connection() as conn:
             conn.execute("UPDATE work_sites SET active = true WHERE id = 1")
+
+
+def test_only_assigned_site_counts():
+    with db.pool().connection() as conn:
+        conn.execute("TRUNCATE site_assignments")
+    r = client.post("/api/attendance/check-in", json=body())
+    assert r.status_code == 422 and "chưa được phân công" in r.json()["detail"]
+    # phân công đã hết hạn thì không tính
+    assign("u1", start="2025-12-01", end="2026-01-09")
+    assert client.post("/api/attendance/check-in", json=body()).status_code == 422
+    # đứng trong bán kính điểm KHÔNG được phân công -> từ chối
+    far = client.post("/api/work-sites", json={"name": "KH khác", "lat": 11.0, "lng": 106.6}).json()
+    assign("u1", site=far["id"])
+    r = client.post("/api/attendance/check-in", json=body())
+    assert r.status_code == 422 and "KH khác" in r.json()["detail"]
+    assert client.get("/api/dashboard").json()["attendance"]["sites_today"] == ["KH khác"]
+
+
+def test_check_in_first_customer_check_out_last_customer(monkeypatch):
+    b = client.post("/api/work-sites", json={"name": "KH B", "lat": 10.8, "lng": 106.7}).json()
+    assign("u1", site=b["id"])
+    assert client.post("/api/attendance/check-in", json=body()).status_code == 200
+    set_now(monkeypatch, at(17, 0))
+    d = client.post("/api/attendance/check-out", json=body(lat=10.8, lng=106.7)).json()
+    assert d["check_in"]["site_name"].startswith("Công trình mẫu") and d["check_out"]["site_name"] == "KH B"
+    assert d["overtime_minutes"] == 0
+
+
+def test_assignment_api():
+    u2 = token_for("u2")
+    new = {"employee_id": "u3", "site_id": 1, "date_from": "2026-01-10", "date_to": "2026-01-12"}
+    assert client.post("/api/site-assignments", json=new, headers=u2).status_code == 403
+    r = client.post("/api/site-assignments", json=new)
+    assert r.status_code == 201
+    a = r.json()
+    assert a["employee"]["id"] == "u3" and a["date_to"] == "2026-01-12"
+    assert client.post("/api/site-assignments", json={**new, "employee_id": "nobody"}).status_code == 422
+    assert client.post("/api/site-assignments", json={**new, "site_id": 99999}).status_code == 422
+    assert client.post("/api/site-assignments", json={**new, "date_to": "2026-01-01"}).status_code == 422
+
+    assert {x["employee"]["id"] for x in client.get("/api/site-assignments", params={"day": "2026-01-13"}).json()} == {"u1", "u2"}
+    # nhân viên chỉ thấy phân công của mình
+    assert {x["employee"]["id"] for x in client.get("/api/site-assignments", headers=u2).json()} == {"u2"}
+    assert client.delete(f"/api/site-assignments/{a['id']}", headers=u2).status_code == 403
+    assert client.delete(f"/api/site-assignments/{a['id']}").status_code == 204
+    assert client.delete(f"/api/site-assignments/{a['id']}").status_code == 404

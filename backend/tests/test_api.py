@@ -37,7 +37,7 @@ def set_now(monkeypatch, t):
 def test_dashboard_fields_and_apps():
     d = client.get("/api/dashboard").json()
     assert d["user"]["id"] == "u1"
-    assert d["attendance"] == {"shift_start": "08:00", "shift_end": "17:00", "checked_in_at": None, "checked_out_at": None}
+    assert d["attendance"] == {"shift_start": "08:00", "shift_end": "17:00", "checked_in_at": None, "checked_out_at": None, "sites_today": []}
     assert d["notifications"] == {"unread_count": 3}
     assert [a["id"] for a in d["pinned_apps"]] == [
         "cong-viec", "de-xuat", "phe-duyet", "tuyen-dung", "hanh-chinh", "cham-cong",

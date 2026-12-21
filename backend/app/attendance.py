@@ -15,6 +15,8 @@ from app.schemas import (
     AttendanceLog,
     CheckRequest,
     Employee,
+    SiteAssignment,
+    SiteAssignmentCreate,
     WorkSite,
     WorkSiteCreate,
     WorkSiteUpdate,
@@ -114,10 +116,22 @@ def _decode_photo(b64: str) -> bytes:
     return data
 
 
-def _nearest_site(conn, lat: float, lng: float) -> tuple[dict, float]:
-    sites = conn.execute("SELECT id, name, lat, lng, radius_m FROM work_sites WHERE active").fetchall()
+ASSIGNED_TODAY = """
+SELECT DISTINCT s.id, s.name, s.lat, s.lng, s.radius_m
+FROM site_assignments a JOIN work_sites s ON s.id = a.site_id
+WHERE a.employee_id = %s AND s.active
+  AND a.date_from <= %s AND (a.date_to IS NULL OR a.date_to >= %s)
+"""
+
+
+def _assigned_sites(conn, user_id: str, day: date) -> list[dict]:
+    return conn.execute(ASSIGNED_TODAY + " ORDER BY s.name", (user_id, day, day)).fetchall()
+
+
+def _nearest_site(conn, user_id: str, day: date, lat: float, lng: float) -> tuple[dict, float]:
+    sites = _assigned_sites(conn, user_id, day)
     if not sites:
-        raise AttendanceError("Chưa có điểm chấm công nào, liên hệ quản trị viên")
+        raise AttendanceError("Hôm nay bạn chưa được phân công điểm chấm công nào, liên hệ quản lý")
     best = min(sites, key=lambda s: distance_m(lat, lng, s["lat"], s["lng"]))
     return best, distance_m(lat, lng, best["lat"], best["lng"])
 
@@ -133,7 +147,7 @@ def check(user_id: str, kind: str, body: CheckRequest) -> AttendanceDay:
     current = store.now()  # giờ server, không tin giờ điện thoại
     today = current.date()
     with db.pool().connection() as conn:
-        site, dist = _nearest_site(conn, body.lat, body.lng)
+        site, dist = _nearest_site(conn, user_id, today, body.lat, body.lng)
         if dist > site["radius_m"]:
             raise AttendanceError(
                 f"Bạn đang cách {site['name']} {round(dist)} m, ngoài bán kính cho phép {site['radius_m']} m"
@@ -219,13 +233,17 @@ def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> l
 
 
 def today(user_id: str) -> Attendance:
-    days = _days(user_id, store.now().date(), store.now().date(), all_employees=False)
+    day = store.now().date()
+    days = _days(user_id, day, day, all_employees=False)
     d = days[0] if days else None
+    with db.pool().connection() as conn:
+        sites = [s["name"] for s in _assigned_sites(conn, user_id, day)]
     return Attendance(
         shift_start=SHIFT_START.strftime("%H:%M"),
         shift_end=SHIFT_END.strftime("%H:%M"),
         checked_in_at=d.check_in.at if d and d.check_in else None,
         checked_out_at=d.check_out.at if d and d.check_out else None,
+        sites_today=sites,
     )
 
 
@@ -260,3 +278,59 @@ def photo_path(user_id: str, log_id: int) -> Path:
     if not p.is_file():
         raise NotFound
     return p
+
+
+# ---------- Phân công ----------
+
+def _assignment(r: dict) -> SiteAssignment:
+    return SiteAssignment(
+        id=r["id"],
+        employee=Employee(id=r["employee_id"], full_name=r["full_name"], avatar_url=r["avatar_url"]),
+        site_id=r["site_id"], site_name=r["site_name"],
+        date_from=r["date_from"].isoformat(),
+        date_to=r["date_to"].isoformat() if r["date_to"] else None,
+    )
+
+
+ASSIGNMENT_SELECT = """
+SELECT a.*, e.full_name, e.avatar_url, s.name AS site_name
+FROM site_assignments a
+JOIN employees e ON e.id = a.employee_id
+JOIN work_sites s ON s.id = a.site_id
+"""
+
+
+def list_assignments(user_id: str, day: date | None) -> list[SiteAssignment]:
+    """Admin thấy mọi phân công, nhân viên chỉ thấy của mình. day: chỉ lấy phân công còn hiệu lực ngày đó."""
+    sql, args = ASSIGNMENT_SELECT + " WHERE true", []
+    with db.pool().connection() as conn:
+        if not _is_admin(conn, user_id):
+            sql += " AND a.employee_id = %s"
+            args.append(user_id)
+        if day is not None:
+            sql += " AND a.date_from <= %s AND (a.date_to IS NULL OR a.date_to >= %s)"
+            args += [day, day]
+        rows = conn.execute(sql + " ORDER BY a.date_from DESC, e.full_name, a.id", args).fetchall()
+    return [_assignment(r) for r in rows]
+
+
+def create_assignment(user_id: str, body: SiteAssignmentCreate) -> SiteAssignment:
+    with db.pool().connection() as conn:
+        _require_admin(conn, user_id)
+        if conn.execute("SELECT 1 FROM employees WHERE id = %s", (body.employee_id,)).fetchone() is None:
+            raise AttendanceError("Nhân viên không tồn tại")
+        if conn.execute("SELECT 1 FROM work_sites WHERE id = %s", (body.site_id,)).fetchone() is None:
+            raise AttendanceError("Điểm chấm công không tồn tại")
+        new_id = conn.execute(
+            "INSERT INTO site_assignments (employee_id, site_id, date_from, date_to) VALUES (%s,%s,%s,%s) RETURNING id",
+            (body.employee_id, body.site_id, body.date_from, body.date_to),
+        ).fetchone()["id"]
+        r = conn.execute(ASSIGNMENT_SELECT + " WHERE a.id = %s", (new_id,)).fetchone()
+    return _assignment(r)
+
+
+def delete_assignment(user_id: str, assignment_id: int) -> None:
+    with db.pool().connection() as conn:
+        _require_admin(conn, user_id)
+        if conn.execute("DELETE FROM site_assignments WHERE id = %s", (assignment_id,)).rowcount == 0:
+            raise NotFound

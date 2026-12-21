@@ -15,6 +15,7 @@ class Attendance(BaseModel):
     shift_end: str
     checked_in_at: str | None
     checked_out_at: str | None
+    sites_today: list[str] = []
 
 
 class Event(BaseModel):
@@ -257,3 +258,26 @@ class AttendanceDay(BaseModel):
     check_out: AttendanceLog | None
     late_minutes: int
     overtime_minutes: int
+
+
+class SiteAssignment(BaseModel):
+    id: int
+    employee: Employee
+    site_id: int
+    site_name: str
+    date_from: str
+    date_to: str | None
+
+
+class SiteAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    employee_id: Annotated[str, Field(min_length=1, max_length=64)]
+    site_id: int
+    date_from: date
+    date_to: date | None = None
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.date_to is not None and self.date_to < self.date_from:
+            raise ValueError("Ngày kết thúc phải sau ngày bắt đầu")
+        return self

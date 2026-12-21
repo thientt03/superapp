@@ -35,6 +35,8 @@ from app.schemas import (
     TaskCreate,
     TaskPage,
     TaskUpdate,
+    SiteAssignment,
+    SiteAssignmentCreate,
     Token,
     WorkSite,
     WorkSiteCreate,
@@ -180,6 +182,22 @@ def update_work_site(site_id: int, body: WorkSiteUpdate, user_id: str = Depends(
     if not body.model_fields_set:
         raise HTTPException(422, "Không có trường nào để cập nhật")
     return _att(attendance.update_site, user_id, site_id, body)
+
+
+@app.get("/api/site-assignments", response_model=list[SiteAssignment])
+def site_assignments(day: date | None = None, user_id: str = Depends(current_user)):
+    return _att(attendance.list_assignments, user_id, day)
+
+
+@app.post("/api/site-assignments", response_model=SiteAssignment, status_code=201)
+def create_site_assignment(body: SiteAssignmentCreate, user_id: str = Depends(current_user)):
+    return _att(attendance.create_assignment, user_id, body)
+
+
+@app.delete("/api/site-assignments/{assignment_id}", status_code=204)
+def delete_site_assignment(assignment_id: int, user_id: str = Depends(current_user)):
+    _att(attendance.delete_assignment, user_id, assignment_id)
+    return Response(status_code=204)
 
 
 @app.get("/api/employees", response_model=list[Employee], dependencies=[Depends(current_token)])
