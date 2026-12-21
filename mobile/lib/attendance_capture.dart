@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -28,12 +30,24 @@ Future<Map<String, dynamic>?> captureProof() async {
   }
 
   // chỉ camera, không cho chọn ảnh có sẵn trong thư viện
-  final photo = await ImagePicker().pickImage(
-    source: ImageSource.camera,
-    preferredCameraDevice: CameraDevice.front,
-    maxWidth: 1080,
-    imageQuality: 60,
-  );
+  final picker = ImagePicker();
+  XFile? photo;
+  try {
+    photo = await picker.pickImage(
+      source: ImageSource.camera,
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 1080,
+      imageQuality: 60,
+    );
+  } on PlatformException {
+    // simulator không có camera: chỉ bản debug được chọn ảnh thư viện để thử
+    if (!kDebugMode) throw CaptureException('Không mở được camera');
+    photo = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1080,
+      imageQuality: 60,
+    );
+  }
   if (photo == null) return null;
 
   final Position pos;
