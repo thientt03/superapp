@@ -50,6 +50,16 @@ const CONF: Record<Suggestion['confidence'], { label: string; cls: string }> = {
 }
 const sending = ref(false)
 const thread = ref<HTMLElement | null>(null)
+const composer = ref<HTMLTextAreaElement | null>(null)
+
+// Ô soạn tự cao theo nội dung (tối đa max-h-36), bắt đầu bằng đúng chiều cao 2 nút bên cạnh
+watch(draft, async () => {
+  await nextTick()
+  const el = composer.value
+  if (!el) return
+  el.style.height = ''
+  if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight + 2}px`
+})
 
 const mockChannels = computed(() => channels.value.filter((c) => !c.connected))
 
@@ -295,19 +305,19 @@ watch(filter, loadList)
               <div class="text-xs text-slate-500">qua {{ CHANNEL[current.channel].label }}</div>
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
-              <select :value="current.assignee?.id ?? ''" aria-label="Người phụ trách" class="flex-1 sm:flex-none sm:w-44 rounded-lg border border-slate-200 px-3 py-1.5 text-xs" @change="onAssign">
+              <select :value="current.assignee?.id ?? ''" aria-label="Người phụ trách" class="flex-1 sm:flex-none sm:w-44 h-8 rounded-lg border border-slate-200 px-3 text-xs" @change="onAssign">
                 <option value="">Chưa giao</option>
                 <option v-for="e in employees" :key="e.id" :value="e.id">{{ e.full_name }}{{ e.id === me?.id ? ' (tôi)' : '' }}</option>
               </select>
               <button
                 v-if="current.status === 'open'"
                 type="button"
-                class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                class="h-8 px-3 shrink-0 whitespace-nowrap rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                 @click="patch({ status: 'done' })"
               >
                 <i class="fa-solid fa-check mr-1"></i>Đã xử lý
               </button>
-              <button v-else type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold" @click="patch({ status: 'open' })">
+              <button v-else type="button" class="h-8 px-3 shrink-0 whitespace-nowrap rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold" @click="patch({ status: 'open' })">
                 <i class="fa-solid fa-rotate-left mr-1"></i>Mở lại
               </button>
             </div>
@@ -345,24 +355,25 @@ watch(filter, loadList)
               type="button"
               :disabled="suggesting || !lastIsCustomer"
               :title="lastIsCustomer ? 'AI soạn câu trả lời theo văn phong CSKH' : 'Tin cuối không phải của khách'"
-              class="h-10 px-3 shrink-0 whitespace-nowrap rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold"
+              class="h-11 px-3 shrink-0 whitespace-nowrap rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold"
               @click="suggest"
             >
               <i :class="['fa-solid mr-1', suggesting ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles']"></i>{{ suggesting ? 'Đang soạn…' : 'AI gợi ý' }}
             </button>
             <textarea
+              ref="composer"
               v-model="draft"
-              rows="2"
+              rows="1"
               maxlength="2000"
               aria-label="Nội dung trả lời"
-              :placeholder="`Trả lời qua ${CHANNEL[current.channel].label}… (Enter để gửi, Shift+Enter xuống dòng)`"
-              :class="[inp, 'resize-none']"
+              :placeholder="`Trả lời qua ${CHANNEL[current.channel].label}… (Shift+Enter để xuống dòng)`"
+              class="block w-full h-11 max-h-36 resize-none rounded-xl border border-slate-200 px-3 py-[11px] text-sm leading-5 focus:outline-none focus:ring-2 focus:ring-brand-500"
               @keydown="onKey"
             ></textarea>
             <button
               type="submit"
               :disabled="sending || !draft.trim()"
-              class="h-10 px-4 shrink-0 whitespace-nowrap rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold"
+              class="h-11 px-4 shrink-0 whitespace-nowrap rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold"
             >
               <i class="fa-solid fa-paper-plane mr-1"></i>Gửi
             </button>
