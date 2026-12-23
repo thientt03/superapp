@@ -127,6 +127,34 @@ export interface ApprovalCreate {
   end_date?: string | null
 }
 
+export type Channel = 'zalo' | 'facebook'
+export type InboxStatus = 'open' | 'done'
+export interface ChannelInfo {
+  channel: Channel
+  connected: boolean
+}
+export interface InboxMessage {
+  id: number
+  direction: 'in' | 'out'
+  body: string
+  sender: Employee | null
+  created_at: string
+}
+export interface Conversation {
+  id: number
+  channel: Channel
+  customer_name: string
+  customer_avatar: string | null
+  assignee: Employee | null
+  status: InboxStatus
+  unread: number
+  last_message_at: string
+  last_message_preview: string
+}
+export interface ConversationDetail extends Conversation {
+  messages: InboxMessage[]
+}
+
 export class ApiError extends Error {
   status: number
   detail: string
@@ -195,6 +223,17 @@ export const approveApproval = (id: number, comment?: string) =>
 export const rejectApproval = (id: number, comment: string) =>
   request<ApprovalRequest>(`/api/approvals/${id}/reject`, json('POST', { comment }))
 export const cancelApproval = (id: number) => request<ApprovalRequest>(`/api/approvals/${id}/cancel`, json('POST'))
+
+export const fetchInboxChannels = () => request<ChannelInfo[]>('/api/inbox/channels')
+export const listConversations = (p: { channel?: Channel; status?: InboxStatus; mine?: 'true' }) =>
+  request<Conversation[]>(`/api/inbox/conversations${qs(p)}`)
+export const getConversation = (id: number) => request<ConversationDetail>(`/api/inbox/conversations/${id}`)
+export const replyConversation = (id: number, body: string) =>
+  request<ConversationDetail>(`/api/inbox/conversations/${id}/messages`, json('POST', { body }))
+export const updateConversation = (id: number, patch: { assignee_id?: string | null; status?: InboxStatus }) =>
+  request<ConversationDetail>(`/api/inbox/conversations/${id}`, json('PATCH', patch))
+export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
+  request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 
 export const checkIn = () => request<Attendance>('/api/attendance/check-in', { method: 'POST' })
 

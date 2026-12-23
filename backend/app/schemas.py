@@ -196,3 +196,56 @@ class LoginRequest(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+Channel = Literal["zalo", "facebook"]
+InboxStatus = Literal["open", "done"]
+MessageBody = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]*$")]
+CustomerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
+
+
+class ChannelInfo(BaseModel):
+    channel: Channel
+    connected: bool  # False: chưa có token, chạy chế độ giả lập
+
+
+class InboxMessage(BaseModel):
+    id: int
+    direction: Literal["in", "out"]
+    body: str
+    sender: Employee | None
+    created_at: str
+
+
+class Conversation(BaseModel):
+    id: int
+    channel: Channel
+    customer_name: str
+    customer_avatar: str | None
+    assignee: Employee | None
+    status: InboxStatus
+    unread: int
+    last_message_at: str
+    last_message_preview: str
+
+
+class ConversationDetail(Conversation):
+    messages: list[InboxMessage]
+
+
+class ReplyCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: MessageBody
+
+
+class ConversationUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    assignee_id: AssigneeId | None = None  # gửi null để bỏ giao
+    status: InboxStatus | None = None
+
+
+class SimulateIncoming(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channel: Channel
+    customer_name: CustomerName
+    body: MessageBody

@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, auth, store, tasks
+from app import approvals, auth, inbox, store, tasks
 from app.schemas import (
     ApprovalApprove,
     ApprovalCreate,
@@ -22,6 +22,14 @@ from app.schemas import (
     ApprovalType,
     ApprovalTypeList,
     Attendance,
+    Channel,
+    ChannelInfo,
+    Conversation,
+    ConversationDetail,
+    ConversationUpdate,
+    InboxStatus,
+    ReplyCreate,
+    SimulateIncoming,
     Dashboard,
     Employee,
     FlowUpdate,
@@ -258,3 +266,94 @@ def reject_approval(request_id: int, body: ApprovalReject, user_id: str = Depend
 @app.post("/api/approvals/{request_id}/cancel", response_model=ApprovalRequest)
 def cancel_approval(request_id: int, user_id: str = Depends(current_user)):
     return _act(approvals.cancel, user_id, request_id)
+
+
+# ---------- Hộp thư chung Zalo + Facebook ----------
+
+
+def _inbox(fn, *args):
+    try:
+        return fn(*args)
+    except inbox.NotFound:
+        raise HTTPException(404, "Không tìm thấy hội thoại")
+    except inbox.Invalid as e:
+        raise HTTPException(422, str(e))
+    except inbox.Conflict as e:
+        raise HTTPException(409, str(e))
+    except inbox.ChannelError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/inbox/channels", response_model=list[ChannelInfo], dependencies=[Depends(current_token)])
+def inbox_channels():
+    return inbox.channels()
+
+
+@app.get("/api/inbox/conversations", response_model=list[Conversation])
+def inbox_conversations(
+    channel: Channel | None = None,
+    status: InboxStatus | None = None,
+    mine: bool = False,
+    user_id: str = Depends(current_user),
+):
+    return inbox.list_conversations(user_id, channel, status, mine)
+
+
+@app.get("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
+def inbox_conversation(conv_id: int):
+    return _inbox(inbox.get_conversation, conv_id)
+
+
+@app.post("/api/inbox/conversations/{conv_id}/messages", response_model=ConversationDetail, status_code=201)
+def inbox_reply(conv_id: int, body: ReplyCreate, user_id: str = Depends(current_user)):
+    return _inbox(inbox.reply, user_id, conv_id, body.body)
+
+
+@app.patch("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
+def inbox_update(conv_id: int, body: ConversationUpdate):
+    return _inbox(inbox.update, conv_id, body)
+
+
+@app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(current_token)])
+def inbox_simulate(body: SimulateIncoming):
+    return _inbox(inbox.simulate, body.channel, body.customer_name, body.body)
+
+
+MAX_WEBHOOK_BYTES = 256 * 1024
+
+
+async def _webhook_body(request: Request) -> bytes:
+    raw = await request.body()
+    if len(raw) > MAX_WEBHOOK_BYTES:
+        raise HTTPException(413, "Dữ liệu quá lớn")
+    return raw
+
+
+def _hook(fn, raw: bytes, signature: str | None):
+    try:
+        _inbox(fn, raw, signature)
+    except (ValueError, TypeError, AttributeError):  # JSON/kiểu dữ liệu sai (đã qua kiểm chữ ký)
+        raise HTTPException(400, "Dữ liệu webhook không hợp lệ")
+    return {"ok": True}
+
+
+@app.get("/api/webhooks/facebook")
+def facebook_verify(request: Request):
+    q = request.query_params
+    try:
+        challenge = inbox.facebook_verify(q.get("hub.mode"), q.get("hub.verify_token"), q.get("hub.challenge"))
+    except inbox.Invalid:
+        raise HTTPException(403, "Xác minh webhook không hợp lệ")
+    return Response(challenge, media_type="text/plain")
+
+
+@app.post("/api/webhooks/facebook")
+async def facebook_webhook(request: Request):
+    raw = await _webhook_body(request)
+    return _hook(inbox.facebook_webhook, raw, request.headers.get("x-hub-signature-256"))
+
+
+@app.post("/api/webhooks/zalo")
+async def zalo_webhook(request: Request):
+    raw = await _webhook_body(request)
+    return _hook(inbox.zalo_webhook, raw, request.headers.get("x-zevent-signature"))

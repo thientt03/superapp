@@ -10,6 +10,7 @@ export const MENU: MenuEntry[] = [
   link(leaf('/dashboard', 'Tổng Quan', 'chart-pie', () => import('./views/DashboardView.vue'))),
   link(leaf('/tasks', 'Công Việc', 'list-check', () => import('./views/TasksView.vue'))),
   group('crm', 'CRM & Khách Hàng', 'user-group text-brand-400', [
+    leaf('/crm/inbox', 'Hộp Thư Zalo & Facebook', 'comments', () => import('./views/crm/CrmInboxView.vue')),
     leaf('/crm/kanban', 'Cơ Hội', 'grip-vertical', () => import('./views/crm/CrmKanbanView.vue')),
     leaf('/crm/list', 'Danh Sách Khách Hàng', 'users', () => import('./views/crm/CrmListView.vue')),
     leaf('/crm/segment', 'Phân Loại Khách Hàng', 'tags', () => import('./views/crm/CrmSegmentView.vue')),
