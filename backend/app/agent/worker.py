@@ -59,7 +59,7 @@ def handle(job: dict, now: datetime) -> tuple[str, str]:
         ).fetchone()["n"]
         # nháp cũ còn treo (vd. worker trước chết giữa chừng) nhường chỗ cho nháp mới
         conn.execute("UPDATE inbox_drafts SET status = 'superseded', decided_at = %s WHERE conversation_id = %s AND status = 'pending'", (now, conv_id))
-        decision, why = policy.decide(d, list(s["auto_topics"]), sent_hour, s["max_auto_per_hour"])
+        decision, why = policy.decide(d, sent_hour, s["max_auto_per_hour"])
         draft_id = conn.execute(
             """INSERT INTO inbox_drafts (conversation_id, answers_message_id, reply, topic, risk, reason, review_reason,
                  facts_used, status, created_at, expires_at)

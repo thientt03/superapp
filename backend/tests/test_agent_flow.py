@@ -29,11 +29,12 @@ def reset(monkeypatch):
     for k in ("ZALO_OA_ACCESS_TOKEN", "FB_PAGE_ACCESS_TOKEN"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(llm, "configured", lambda: True)
+    monkeypatch.setattr(policy, "AUTO_TOPICS", frozenset())  # mặc định trong test: mọi nháp chờ duyệt
     calls = []
     monkeypatch.setattr(llm, "draft", lambda msgs, name, ch: calls.append(msgs) or Gen.next())
     Gen.queue = [draft_of(topic="hoi_gia", risk="medium")]
     with db.pool().connection() as conn:
-        conn.execute("UPDATE agent_settings SET enabled = true, auto_topics = '{}', review_minutes = 15, pause_minutes = 120, max_auto_per_hour = 5")
+        conn.execute("UPDATE agent_settings SET enabled = true, review_minutes = 15, pause_minutes = 120, max_auto_per_hour = 5")
     r = anon.post("/api/auth/login", json={"username": "demo", "password": "demo123"})
     client.headers["Authorization"] = "Bearer " + r.json()["access_token"]
     return calls
@@ -81,15 +82,15 @@ def run():
 
 def test_policy_rules():
     ok = [{"tool": "search_products", "args": {}, "result": [{"code": "VK"}]}]
-    assert policy.decide(draft_of(), [], 0, 5) == ("review", "Chủ đề chưa được bật tự gửi")
-    assert policy.decide(draft_of(), ["gio_lam_viec"], 0, 5) == ("auto", "")
-    assert policy.decide(draft_of(risk="medium"), ["gio_lam_viec"], 0, 5)[0] == "review"
-    assert policy.decide(draft_of(), ["gio_lam_viec"], 5, 5)[1] == "Đã chạm giới hạn tự gửi trong 1 giờ"
-    assert policy.decide(draft_of(topic="khieu_nai"), ["khieu_nai"], 0, 5)[1] == "Chủ đề luôn cần người duyệt"
-    assert policy.decide(draft_of(topic="hoi_gia"), ["hoi_gia"], 0, 5)[1] == "Không tra được dữ liệu để đối chiếu"
+    assert policy.decide(draft_of(), 0, 5, frozenset()) == ("review", "Chủ đề chưa được bật tự gửi")
+    assert policy.decide(draft_of(), 0, 5, frozenset({"gio_lam_viec"})) == ("auto", "")
+    assert policy.decide(draft_of(risk="medium"), 0, 5, frozenset({"gio_lam_viec"}))[0] == "review"
+    assert policy.decide(draft_of(), 5, 5, frozenset({"gio_lam_viec"}))[1] == "Đã chạm giới hạn tự gửi trong 1 giờ"
+    assert policy.decide(draft_of(topic="khieu_nai"), 0, 5, frozenset({"khieu_nai"}))[1] == "Chủ đề luôn cần người duyệt"
+    assert policy.decide(draft_of(topic="hoi_gia"), 0, 5, frozenset({"hoi_gia"}))[1] == "Không tra được dữ liệu để đối chiếu"
     bad = [{"tool": "find_orders", "args": {}, "result": [{"error": "Không tìm thấy đơn hàng"}]}]
-    assert policy.decide(draft_of(topic="don_hang", facts=bad), ["don_hang"], 0, 5)[0] == "review"
-    assert policy.decide(draft_of(topic="hoi_gia", facts=ok), ["hoi_gia"], 0, 5) == ("auto", "")
+    assert policy.decide(draft_of(topic="don_hang", facts=bad), 0, 5, frozenset({"don_hang"}))[0] == "review"
+    assert policy.decide(draft_of(topic="hoi_gia", facts=ok), 0, 5, frozenset({"hoi_gia"})) == ("auto", "")
 
 
 # ---------- hàng đợi ----------
@@ -196,9 +197,10 @@ def test_human_reply_discards_draft_and_pauses_agent(reset):
 
 # ---------- tự gửi ----------
 
-def test_auto_send_and_rate_limit():
+def test_auto_send_and_rate_limit(monkeypatch):
+    monkeypatch.setattr(policy, "AUTO_TOPICS", frozenset({"gio_lam_viec"}))
     with db.pool().connection() as conn:
-        conn.execute("UPDATE agent_settings SET auto_topics = '{gio_lam_viec}', max_auto_per_hour = 2")
+        conn.execute("UPDATE agent_settings SET max_auto_per_hour = 2")
     Gen.queue = [draft_of()]
     cid = customer()
     for i in range(3):
@@ -213,8 +215,7 @@ def test_auto_send_and_rate_limit():
 
 
 def test_auto_send_channel_error_falls_back_to_review(monkeypatch):
-    with db.pool().connection() as conn:
-        conn.execute("UPDATE agent_settings SET auto_topics = '{gio_lam_viec}'")
+    monkeypatch.setattr(policy, "AUTO_TOPICS", frozenset({"gio_lam_viec"}))
     Gen.queue = [draft_of()]
     cid = customer()
 
