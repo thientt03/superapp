@@ -29,15 +29,12 @@ function handler(list: Conversation[], onWrite?: (u: string, i: RequestInit) => 
     if (i.method && i.method !== 'GET') return onWrite?.(u, i) ?? res(200, detail())
     if (u.includes('/api/inbox/channels')) return res(200, [{ channel: 'zalo', connected: false }, { channel: 'facebook', connected: true }])
     if (u.includes('/api/employees')) return res(200, [emp('u1'), emp('u2')])
-    if (u.includes('/api/inbox/assistant')) return res(200, { enabled: aiEnabled })
     if (/\/api\/inbox\/conversations\/\d+$/.test(u)) return res(200, detail())
     return res(200, list)
   }
 }
 
-let aiEnabled = false
 beforeEach(() => {
-  aiEnabled = false
   setToken('t')
   toasts.value = []
 })
@@ -181,60 +178,5 @@ describe('CrmInboxView', () => {
     w.unmount()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(calls(fn, 'GET', '/api/inbox/conversations?').length).toBe(before + 1)
-  })
-
-  it('AI gợi ý: ẩn khi chưa cấu hình', async () => {
-    mockFetch(handler([conv()]))
-    const w = await mountView()
-    await w.find('[data-conv="1"]').trigger('click')
-    await flushPromises()
-    expect(w.findAll('button').some((b) => b.text().includes('AI gợi ý'))).toBe(false)
-    w.unmount()
-  })
-
-  it('AI gợi ý: điền vào ô soạn, hiện độ tin cậy, gửi kèm suggestion_id', async () => {
-    aiEnabled = true
-    const sug = { id: 42, reply: 'Dạ em báo giá anh ngay ạ', confidence: 'medium', needs_human: true, reason: 'Thiếu kích thước' }
-    const fn = mockFetch(handler([conv()], (u) => (u.endsWith('/suggest') ? res(200, sug) : res(201, detail()))))
-    const w = await mountView()
-    await w.find('[data-conv="1"]').trigger('click')
-    await flushPromises()
-    await btn(w, 'AI gợi ý').trigger('click')
-    await flushPromises()
-    expect(calls(fn, 'POST', '/api/inbox/conversations/1/suggest')).toHaveLength(1)
-    const ta = w.find('textarea[aria-label="Nội dung trả lời"]')
-    expect((ta.element as HTMLTextAreaElement).value).toBe('Dạ em báo giá anh ngay ạ')
-    expect(w.find('[data-suggestion]').text()).toContain('AI tương đối chắc')
-    expect(w.find('[data-suggestion]').text()).toContain('Nên kiểm tra kỹ')
-    expect(w.find('[data-suggestion]').text()).toContain('Thiếu kích thước')
-    await ta.setValue('Dạ anh cho em xin kích thước nhé')
-    await w.find('form').trigger('submit')
-    await flushPromises()
-    const [post] = calls(fn, 'POST', '/api/inbox/conversations/1/messages')
-    expect(JSON.parse(String(post![1]!.body))).toEqual({ body: 'Dạ anh cho em xin kích thước nhé', suggestion_id: 42 })
-    expect(w.find('[data-suggestion]').exists()).toBe(false)
-    w.unmount()
-  })
-
-  it('AI gợi ý: lỗi agent thì báo lỗi; tin cuối của nhân viên thì nút bị khoá', async () => {
-    aiEnabled = true
-    const agentLast = detail({ messages: [...detail().messages, { id: 2, direction: 'out', body: 'Dạ', sender: emp('u1'), created_at: '2026-12-23T10:01:00+07:00' }] })
-    let last: ConversationDetail = detail()
-    mockFetch((u, i) => {
-      if (/\/api\/inbox\/conversations\/\d+$/.test(u) && !i.method) return res(200, last)
-      return handler([conv()], () => res(502, { detail: 'Trợ lý AI: Claude API đang quá tải, thử lại sau' }))(u, i)
-    })
-    const w = await mountView()
-    await w.find('[data-conv="1"]').trigger('click')
-    await flushPromises()
-    await btn(w, 'AI gợi ý').trigger('click')
-    await flushPromises()
-    expect(toasts.value.at(-1)).toMatchObject({ msg: 'Trợ lý AI: Claude API đang quá tải, thử lại sau', kind: 'error' })
-    expect(w.find('[data-suggestion]').exists()).toBe(false)
-    last = agentLast
-    await w.find('[data-conv="1"]').trigger('click')
-    await flushPromises()
-    expect(btn(w, 'AI gợi ý').attributes('disabled')).toBeDefined()
-    w.unmount()
   })
 })

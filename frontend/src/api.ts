@@ -154,13 +154,6 @@ export interface Conversation {
 export interface ConversationDetail extends Conversation {
   messages: InboxMessage[]
 }
-export interface Suggestion {
-  id: number
-  reply: string
-  confidence: 'high' | 'medium' | 'low'
-  needs_human: boolean
-  reason: string
-}
 
 export class ApiError extends Error {
   status: number
@@ -235,10 +228,8 @@ export const fetchInboxChannels = () => request<ChannelInfo[]>('/api/inbox/chann
 export const listConversations = (p: { channel?: Channel; status?: InboxStatus; mine?: 'true' }) =>
   request<Conversation[]>(`/api/inbox/conversations${qs(p)}`)
 export const getConversation = (id: number) => request<ConversationDetail>(`/api/inbox/conversations/${id}`)
-export const replyConversation = (id: number, body: string, suggestionId?: number) =>
-  request<ConversationDetail>(`/api/inbox/conversations/${id}/messages`, json('POST', suggestionId ? { body, suggestion_id: suggestionId } : { body }))
-export const fetchAssistant = () => request<{ enabled: boolean }>('/api/inbox/assistant')
-export const suggestReply = (id: number) => request<Suggestion>(`/api/inbox/conversations/${id}/suggest`, json('POST'))
+export const replyConversation = (id: number, body: string) =>
+  request<ConversationDetail>(`/api/inbox/conversations/${id}/messages`, json('POST', { body }))
 export const updateConversation = (id: number, patch: { assignee_ids?: string[]; status?: InboxStatus }) =>
   request<ConversationDetail>(`/api/inbox/conversations/${id}`, json('PATCH', patch))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>

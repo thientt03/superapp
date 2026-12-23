@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
-  fetchAssistant,
   fetchEmployees,
   fetchInboxChannels,
   getConversation,
   listConversations,
   replyConversation,
   simulateIncoming,
-  suggestReply,
   updateConversation,
   type Channel,
   type ChannelInfo,
@@ -16,7 +14,6 @@ import {
   type ConversationDetail,
   type Employee,
   type InboxStatus,
-  type Suggestion,
 } from '../../api'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -45,16 +42,6 @@ const filter = reactive<{ channel: Channel | ''; status: InboxStatus | ''; mine:
 
 const current = ref<ConversationDetail | null>(null)
 const draft = ref('')
-// Gợi ý AI (CSKH Agent): chỉ hiện nút khi backend đã cấu hình agent
-const aiEnabled = ref(false)
-const suggestion = ref<Suggestion | null>(null)
-const suggesting = ref(false)
-const lastIsCustomer = computed(() => current.value?.messages.at(-1)?.direction === 'in')
-const CONF: Record<Suggestion['confidence'], { label: string; cls: string }> = {
-  high: { label: 'AI chắc chắn', cls: 'bg-emerald-50 text-emerald-700' },
-  medium: { label: 'AI tương đối chắc', cls: 'bg-amber-50 text-amber-700' },
-  low: { label: 'AI không chắc', cls: 'bg-rose-50 text-rose-700' },
-}
 const sending = ref(false)
 const thread = ref<HTMLElement | null>(null)
 const composer = ref<HTMLTextAreaElement | null>(null)
@@ -90,7 +77,6 @@ async function scrollBottom() {
 }
 
 async function open(id: number) {
-  if (current.value?.id !== id) suggestion.value = null
   try {
     current.value = await getConversation(id)
     const row = items.value.find((c) => c.id === id)
@@ -121,31 +107,13 @@ async function send() {
   if (!body || !current.value || sending.value) return
   sending.value = true
   try {
-    apply(await replyConversation(current.value.id, body, suggestion.value?.id))
+    apply(await replyConversation(current.value.id, body))
     draft.value = ''
-    suggestion.value = null
     scrollBottom()
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
     sending.value = false
-  }
-}
-
-async function suggest() {
-  if (!current.value || suggesting.value) return
-  if (draft.value.trim() && !confirm('Thay nội dung đang soạn bằng gợi ý của AI?')) return
-  const convId = current.value.id
-  suggesting.value = true
-  try {
-    const s = await suggestReply(convId)
-    if (current.value?.id !== convId) return // đã chuyển sang hội thoại khác trong lúc chờ
-    suggestion.value = s
-    draft.value = s.reply
-  } catch (e) {
-    toast((e as Error).message, 'error')
-  } finally {
-    suggesting.value = false
   }
 }
 
@@ -220,7 +188,6 @@ let timer: ReturnType<typeof setInterval> | undefined
 onMounted(async () => {
   loadList()
   fetchInboxChannels().then((c) => (channels.value = c)).catch(() => {})
-  fetchAssistant().then((a) => (aiEnabled.value = a.enabled)).catch(() => {})
   fetchEmployees().then((e) => (employees.value = e)).catch(() => {})
   timer = setInterval(poll, POLL_MS)
 })
@@ -355,25 +322,7 @@ watch(filter, loadList)
             </div>
           </div>
 
-          <div v-if="suggestion" class="flex flex-wrap items-center gap-2 px-3 pt-2 text-xs" data-suggestion>
-            <span :class="['px-2 py-0.5 rounded-full font-semibold', CONF[suggestion.confidence].cls]"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>{{ CONF[suggestion.confidence].label }}</span>
-            <span v-if="suggestion.needs_human" class="px-2 py-0.5 rounded-full font-semibold bg-rose-600 text-white">Nên kiểm tra kỹ trước khi gửi</span>
-            <span class="text-slate-500 min-w-0 flex-1 truncate" :title="suggestion.reason">{{ suggestion.reason }}</span>
-            <button type="button" class="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-400" aria-label="Bỏ gợi ý" @click="suggestion = null; draft = ''">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
           <form class="flex items-end gap-2 p-3 border-t border-slate-100" @submit.prevent="send">
-            <button
-              v-if="aiEnabled"
-              type="button"
-              :disabled="suggesting || !lastIsCustomer"
-              :title="lastIsCustomer ? 'AI soạn câu trả lời theo văn phong CSKH' : 'Tin cuối không phải của khách'"
-              class="h-11 px-3 shrink-0 whitespace-nowrap rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold"
-              @click="suggest"
-            >
-              <i :class="['fa-solid mr-1', suggesting ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles']"></i>{{ suggesting ? 'Đang soạn…' : 'AI gợi ý' }}
-            </button>
             <textarea
               ref="composer"
               v-model="draft"
