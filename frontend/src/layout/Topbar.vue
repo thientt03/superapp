@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError, checkIn } from '../api'
+import { ApiError, checkIn, fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../api'
 import AiChatModal, { type ChatMessage } from '../components/AiChatModal.vue'
-import { normalize } from '../format'
+import { dateTime, normalize } from '../format'
 import { LEAVES } from '../menu'
 import { attendance, pendingCount, refreshSession, unread } from '../session'
 import { toast } from '../toast'
@@ -31,7 +31,36 @@ const QUICK = [
 const dropdown = ref<'' | 'quick' | 'bell'>('')
 function toggle(d: 'quick' | 'bell') {
   dropdown.value = dropdown.value === d ? '' : d
+  if (dropdown.value === 'bell') loadNotifs()
 }
+
+// Thông báo: mở chuông thì tải danh sách, định kỳ cập nhật chấm đỏ
+const notifs = ref<AppNotification[]>([])
+async function loadNotifs() {
+  try {
+    const f = await fetchNotifications()
+    notifs.value = f.items
+    unread.value = f.unread_count
+  } catch {
+    // giữ số cũ khi lỗi mạng
+  }
+}
+async function openNotif(n: AppNotification) {
+  if (!n.read) {
+    n.read = true
+    unread.value = Math.max(0, unread.value - 1)
+    markNotificationRead(n.id).catch(() => {})
+  }
+  pick(n.link || '/dashboard')
+}
+async function readAll() {
+  notifs.value.forEach((n) => (n.read = true))
+  unread.value = 0
+  await markAllNotificationsRead().catch(() => {})
+}
+let notifTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => (notifTimer = setInterval(loadNotifs, 30_000)))
+onUnmounted(() => clearInterval(notifTimer))
 function pick(path: string) {
   dropdown.value = ''
   router.push(path)
@@ -148,11 +177,32 @@ onUnmounted(() => botTimers.forEach(clearTimeout))
           <i class="fa-regular fa-bell text-lg"></i>
           <span v-if="unread > 0" data-testid="bell-dot" class="absolute top-1 right-1 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white"></span>
         </button>
-        <div v-if="dropdown === 'bell'" class="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-xl border border-slate-100 py-2 z-50">
-          <div class="px-4 py-2 border-b border-slate-100 font-bold text-sm text-slate-800">Thông báo mới</div>
-          <button type="button" class="w-full text-left p-3 hover:bg-slate-50 text-xs text-slate-700" @click="pick('/approvals')">
-            {{ pendingCount }} yêu cầu chờ bạn duyệt
+        <div v-if="dropdown === 'bell'" class="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white rounded-xl shadow-xl border border-slate-100 py-2 z-50">
+          <div class="flex items-center px-4 py-2 border-b border-slate-100">
+            <span class="font-bold text-sm text-slate-800">Thông báo</span>
+            <button v-if="unread > 0" type="button" class="ml-auto text-xs text-brand-600 hover:underline" @click="readAll">Đánh dấu đã đọc hết</button>
+          </div>
+          <button v-if="pendingCount > 0" type="button" class="w-full text-left px-4 py-2.5 hover:bg-slate-50 text-xs text-slate-700 border-b border-slate-50" @click="pick('/approvals')">
+            <i class="fa-solid fa-stamp text-purple-600 mr-1.5"></i>{{ pendingCount }} yêu cầu chờ bạn duyệt
           </button>
+          <div class="max-h-96 overflow-y-auto">
+            <p v-if="!notifs.length" class="px-4 py-6 text-center text-xs text-slate-400">Chưa có thông báo</p>
+            <button
+              v-for="n in notifs"
+              :key="n.id"
+              type="button"
+              data-notif
+              :class="['w-full text-left flex gap-2.5 px-4 py-2.5 hover:bg-slate-50', n.read ? 'opacity-60' : '']"
+              @click="openNotif(n)"
+            >
+              <span :class="['mt-1.5 w-2 h-2 rounded-full shrink-0', n.read ? 'bg-transparent' : 'bg-brand-600']"></span>
+              <span class="min-w-0 flex-1">
+                <span :class="['block text-xs truncate', n.read ? 'text-slate-600' : 'font-semibold text-slate-800']">{{ n.title }}</span>
+                <span v-if="n.body" class="block text-xs text-slate-500 truncate">{{ n.body }}</span>
+                <span class="block text-[11px] text-slate-400 mt-0.5">{{ dateTime(n.created_at) }}</span>
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -32,6 +32,21 @@ class Notifications(BaseModel):
     unread_count: int
 
 
+class Notification(BaseModel):
+    id: int
+    kind: str
+    title: str
+    body: str
+    link: str
+    created_at: str
+    read: bool
+
+
+class NotificationFeed(BaseModel):
+    unread_count: int
+    items: list[Notification]
+
+
 class Employee(BaseModel):
     id: str
     full_name: str

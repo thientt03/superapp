@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   fetchEmployees,
   fetchInboxChannels,
@@ -193,6 +194,16 @@ onMounted(async () => {
 })
 onUnmounted(() => clearInterval(timer))
 watch(filter, loadList)
+// Mở thẳng một hội thoại từ thông báo: /crm/inbox?c=<id>
+const route = useRoute()
+watch(
+  () => route.query.c,
+  (c) => {
+    const id = Number(c)
+    if (Number.isInteger(id) && id > 0) open(id)
+  },
+  { immediate: true },
+)
 </script>
 
 <template>

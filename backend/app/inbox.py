@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from app import db, store
+from app import db, notifications, store
 from app.schemas import (
     ChannelInfo,
     Conversation,
@@ -191,10 +191,15 @@ def reply(user_id: str, conv_id: int, body: str) -> ConversationDetail:
         return _detail(conn, conv_id)
 
 
-def update(conv_id: int, body: ConversationUpdate) -> ConversationDetail:
+def _assignee_ids(conn, conv_id: int) -> list[str]:
+    return [r["employee_id"] for r in conn.execute("SELECT employee_id FROM inbox_assignees WHERE conversation_id = %s", (conv_id,))]
+
+
+def update(user_id: str, conv_id: int, body: ConversationUpdate) -> ConversationDetail:
     with db.pool().connection() as conn, conn.transaction():
-        _row(conn, conv_id, lock=True)
+        r = _row(conn, conv_id, lock=True)
         if body.assignee_ids is not None:
+            before = set(_assignee_ids(conn, conv_id))
             ids = list(dict.fromkeys(body.assignee_ids))
             found = conn.execute("SELECT count(*) AS n FROM employees WHERE id = ANY(%s)", (ids,)).fetchone()["n"]
             if found != len(ids):
@@ -205,6 +210,10 @@ def update(conv_id: int, body: ConversationUpdate) -> ConversationDetail:
                     "INSERT INTO inbox_assignees (conversation_id, employee_id) SELECT %s, unnest(%s::text[])",
                     (conv_id, ids),
                 )
+            # Báo cho người mới được giao, trừ người tự giao cho mình
+            added = [e for e in ids if e not in before and e != user_id]
+            notifications.notify(conn, added, "inbox_assigned", conv_id, f"Bạn được giao hội thoại {r['customer_name']}",
+                                 r["last_message_preview"], f"/crm/inbox?c={conv_id}")
         if body.status is not None:
             conn.execute("UPDATE inbox_conversations SET status = %s WHERE id = %s", (body.status, conv_id))
         return _detail(conn, conv_id)
@@ -235,6 +244,8 @@ def ingest(channel: str, external_user_id: str, name: str, text: str, external_m
                    last_message_at = GREATEST(last_message_at, %s), last_message_preview = %s WHERE id = %s""",
                 (at, text[:200], conv_id),
             )
+            notifications.notify(conn, _assignee_ids(conn, conv_id), "inbox_message", conv_id,
+                                 f"Tin mới từ {name[:100]}", text, f"/crm/inbox?c={conv_id}")
     return conv_id
 
 

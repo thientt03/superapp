@@ -4,7 +4,7 @@ import type { Conversation, ConversationDetail } from '../api'
 import { setToken } from '../auth'
 import { toasts } from '../toast'
 import CrmInboxView from '../views/crm/CrmInboxView.vue'
-import { calls, emp, mockFetch, res } from './helpers'
+import { calls, emp, mockFetch, res, testRouter } from './helpers'
 
 const conv = (over: Partial<Conversation> = {}): Conversation => ({
   id: 1,
@@ -44,8 +44,8 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const mountView = async () => {
-  const w = mount(CrmInboxView, { attachTo: document.body })
+const mountView = async (start = '/crm/inbox') => {
+  const w = mount(CrmInboxView, { attachTo: document.body, global: { plugins: [await testRouter(start)] } })
   await flushPromises()
   return w
 }
@@ -168,9 +168,10 @@ describe('CrmInboxView', () => {
   })
 
   it('tự làm mới danh sách mỗi 10 giây', async () => {
+    const router = await testRouter('/crm/inbox')
     vi.useFakeTimers()
     const fn = mockFetch(handler([]))
-    const w = mount(CrmInboxView)
+    const w = mount(CrmInboxView, { global: { plugins: [router] } })
     await vi.advanceTimersByTimeAsync(0)
     const before = calls(fn, 'GET', '/api/inbox/conversations?').length
     await vi.advanceTimersByTimeAsync(10_000)
@@ -178,5 +179,13 @@ describe('CrmInboxView', () => {
     w.unmount()
     await vi.advanceTimersByTimeAsync(20_000)
     expect(calls(fn, 'GET', '/api/inbox/conversations?').length).toBe(before + 1)
+  })
+
+  it('mở thẳng hội thoại từ link thông báo ?c=', async () => {
+    const fn = mockFetch(handler([conv()]))
+    const w = await mountView('/crm/inbox?c=1')
+    expect(calls(fn, 'GET', '/api/inbox/conversations/1')).toHaveLength(1)
+    expect(w.find('textarea[aria-label="Nội dung trả lời"]').exists()).toBe(true)
+    w.unmount()
   })
 })

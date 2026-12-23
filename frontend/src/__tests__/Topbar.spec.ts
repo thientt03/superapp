@@ -82,4 +82,33 @@ describe('Topbar', () => {
     expect(authNotice.value).toBe('')
     clearToken()
   })
+
+  it('chuông: tải thông báo, bấm thì đánh dấu đã đọc và mở link; đọc hết', async () => {
+    const items = [
+      { id: 7, kind: 'inbox_message', title: 'Tin mới từ Anh Hoàng', body: 'Báo giá giúp anh', link: '/crm/inbox?c=3', created_at: '2026-12-23T10:00:00+07:00', read: false },
+      { id: 6, kind: 'inbox_assigned', title: 'Bạn được giao hội thoại Chị Lan', body: '', link: '/crm/inbox?c=2', created_at: '2026-12-23T09:00:00+07:00', read: true },
+    ]
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'POST') return res(204, null)
+      if (u.includes('/api/notifications')) return res(200, { unread_count: 1, items })
+      return res(200, dash())
+    })
+    const router = await testRouter()
+    const w = mount(Topbar, { global: { plugins: [router] } })
+    await w.find('button[aria-label="Thông báo"]').trigger('click')
+    await flushPromises()
+    const rows = w.findAll('[data-notif]')
+    expect(rows.map((r) => r.text())).toEqual([expect.stringContaining('Tin mới từ Anh Hoàng'), expect.stringContaining('Chị Lan')])
+    expect(w.find('[data-testid="bell-dot"]').exists()).toBe(true)
+    await rows[0]!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'POST', '/api/notifications/7/read')).toHaveLength(1)
+    expect(router.currentRoute.value.fullPath).toBe('/crm/inbox?c=3')
+    expect(w.find('[data-testid="bell-dot"]').exists()).toBe(false)
+    await w.find('button[aria-label="Thông báo"]').trigger('click')
+    await flushPromises()
+    await btn(w, 'Đánh dấu đã đọc hết')!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'POST', '/api/notifications/read-all')).toHaveLength(1)
+  })
 })

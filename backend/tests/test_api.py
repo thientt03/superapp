@@ -40,7 +40,7 @@ def test_dashboard_fields_and_apps():
     d = client.get("/api/dashboard").json()
     assert d["user"]["id"] == "u1"
     assert d["attendance"] == {"shift_start": "08:30", "checked_in_at": None}
-    assert d["notifications"] == {"unread_count": 3}
+    assert d["notifications"] == {"unread_count": 0}
     assert [a["id"] for a in d["pinned_apps"]] == [
         "cong-viec", "de-xuat", "phe-duyet", "tuyen-dung", "hanh-chinh", "cham-cong",
         "ho-so", "tinh-luong", "bao-cao", "kho", "cai-dat",

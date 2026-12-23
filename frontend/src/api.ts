@@ -230,6 +230,18 @@ export const listConversations = (p: { channel?: Channel; status?: InboxStatus; 
 export const getConversation = (id: number) => request<ConversationDetail>(`/api/inbox/conversations/${id}`)
 export const replyConversation = (id: number, body: string) =>
   request<ConversationDetail>(`/api/inbox/conversations/${id}/messages`, json('POST', { body }))
+export interface AppNotification {
+  id: number
+  kind: string
+  title: string
+  body: string
+  link: string
+  created_at: string
+  read: boolean
+}
+export const fetchNotifications = () => request<{ unread_count: number; items: AppNotification[] }>('/api/notifications')
+export const markNotificationRead = (id: number) => request<void>(`/api/notifications/${id}/read`, json('POST'))
+export const markAllNotificationsRead = () => request<void>('/api/notifications/read-all', json('POST'))
 export const updateConversation = (id: number, patch: { assignee_ids?: string[]; status?: InboxStatus }) =>
   request<ConversationDetail>(`/api/inbox/conversations/${id}`, json('PATCH', patch))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>

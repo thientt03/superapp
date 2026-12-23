@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, auth, inbox, store, tasks
+from app import approvals, auth, inbox, notifications, store, tasks
 from app.schemas import (
     ApprovalApprove,
     ApprovalCreate,
@@ -28,6 +28,7 @@ from app.schemas import (
     ConversationDetail,
     ConversationUpdate,
     InboxStatus,
+    NotificationFeed,
     ReplyCreate,
     SimulateIncoming,
     Dashboard,
@@ -122,7 +123,28 @@ def dashboard(user_id: str = Depends(current_user)):
     d = store.get_dashboard()
     d.my_task = tasks.my_task(user_id)
     d.pending_approval_count = approvals.pending_count(user_id)
+    d.notifications.unread_count = notifications.unread_count(user_id)
     return d
+
+
+@app.get("/api/notifications", response_model=NotificationFeed)
+def notification_feed(user_id: str = Depends(current_user)):
+    return notifications.feed(user_id)
+
+
+@app.post("/api/notifications/{notif_id}/read", status_code=204)
+def notification_read(notif_id: int, user_id: str = Depends(current_user)):
+    try:
+        notifications.mark_read(user_id, notif_id)
+    except notifications.NotFound:
+        raise HTTPException(404, "Không tìm thấy thông báo")
+    return Response(status_code=204)
+
+
+@app.post("/api/notifications/read-all", status_code=204)
+def notification_read_all(user_id: str = Depends(current_user)):
+    notifications.mark_read(user_id)
+    return Response(status_code=204)
 
 
 @app.post("/api/attendance/check-in", response_model=Attendance, dependencies=[Depends(current_token)])
@@ -310,8 +332,8 @@ def inbox_reply(conv_id: int, body: ReplyCreate, user_id: str = Depends(current_
 
 
 @app.patch("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
-def inbox_update(conv_id: int, body: ConversationUpdate):
-    return _inbox(inbox.update, conv_id, body)
+def inbox_update(conv_id: int, body: ConversationUpdate, user_id: str = Depends(current_user)):
+    return _inbox(inbox.update, user_id, conv_id, body)
 
 
 @app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(current_token)])
