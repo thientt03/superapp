@@ -236,6 +236,19 @@ class ConversationDetail(Conversation):
 class ReplyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body: MessageBody
+    suggestion_id: StrictInt | None = Field(default=None, ge=1)  # câu trả lời dựa trên gợi ý AI nào
+
+
+class AssistantInfo(BaseModel):
+    enabled: bool
+
+
+class Suggestion(BaseModel):
+    id: int
+    reply: str
+    confidence: Literal["high", "medium", "low"]
+    needs_human: bool
+    reason: str
 
 
 class ConversationUpdate(BaseModel):

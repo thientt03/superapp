@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, auth, inbox, store, tasks
+from app import approvals, assistant, auth, inbox, store, tasks
 from app.schemas import (
     ApprovalApprove,
     ApprovalCreate,
@@ -21,6 +21,7 @@ from app.schemas import (
     ApprovalStatus,
     ApprovalType,
     ApprovalTypeList,
+    AssistantInfo,
     Attendance,
     Channel,
     ChannelInfo,
@@ -30,6 +31,7 @@ from app.schemas import (
     InboxStatus,
     ReplyCreate,
     SimulateIncoming,
+    Suggestion,
     Dashboard,
     Employee,
     FlowUpdate,
@@ -306,7 +308,29 @@ def inbox_conversation(conv_id: int):
 
 @app.post("/api/inbox/conversations/{conv_id}/messages", response_model=ConversationDetail, status_code=201)
 def inbox_reply(conv_id: int, body: ReplyCreate, user_id: str = Depends(current_user)):
-    return _inbox(inbox.reply, user_id, conv_id, body.body)
+    detail = _inbox(inbox.reply, user_id, conv_id, body.body)
+    if body.suggestion_id is not None:
+        assistant.feedback(body.suggestion_id, body.body)
+    return detail
+
+
+@app.get("/api/inbox/assistant", response_model=AssistantInfo, dependencies=[Depends(current_token)])
+def inbox_assistant():
+    return AssistantInfo(enabled=assistant.enabled())
+
+
+@app.post("/api/inbox/conversations/{conv_id}/suggest", response_model=Suggestion, dependencies=[Depends(current_token)])
+def inbox_suggest(conv_id: int):
+    try:
+        return assistant.suggest(conv_id)
+    except assistant.Disabled:
+        raise HTTPException(503, "Chưa cấu hình trợ lý AI (CSKH_AGENT_URL, CSKH_AGENT_KEY)")
+    except assistant.NotFound:
+        raise HTTPException(404, "Không tìm thấy hội thoại")
+    except assistant.Invalid as e:
+        raise HTTPException(422, str(e))
+    except assistant.AgentError as e:
+        raise HTTPException(502, str(e))
 
 
 @app.patch("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
