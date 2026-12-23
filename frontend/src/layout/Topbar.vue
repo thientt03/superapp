@@ -62,7 +62,7 @@ onUnmounted(() => botTimers.forEach(clearTimeout))
 <template>
   <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-6 shrink-0 shadow-sm z-10" @keydown.esc="dropdown = ''">
     <div class="flex items-center space-x-3">
-      <button type="button" aria-label="Mở menu" class="md:hidden text-slate-600 hover:text-slate-900 focus:outline-none" @click="emit('menu')">
+      <button type="button" aria-label="Mở menu" class="xl:hidden text-slate-600 hover:text-slate-900 focus:outline-none" @click="emit('menu')">
         <i class="fa-solid fa-bars text-xl"></i>
       </button>
       <div class="relative w-40 sm:w-72">

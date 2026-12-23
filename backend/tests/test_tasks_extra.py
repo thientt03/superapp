@@ -10,7 +10,7 @@ def test_migrate_idempotent():
         db.migrate(conn)
         db.migrate(conn)
         v = [r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY 1")]
-    assert v == ["001_init.sql", "002_seed.sql", "003_approvals.sql", "004_approvals_seed.sql", "005_attendance.sql"]
+    assert v == ["001_init.sql", "002_seed.sql", "003_approvals.sql", "004_approvals_seed.sql", "005_attendance.sql", "006_work_site_map_url.sql", "007_employee_devices.sql", "008_attendance_explanations.sql", "009_explanation_location.sql"]
 
 
 def test_assignee_mixed_patch_forbidden_and_unchanged():

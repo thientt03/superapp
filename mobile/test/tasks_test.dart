@@ -194,10 +194,7 @@ void main() {
         (_) async => _json([]),
         (api) => TaskFormScreen(
           api: api,
-          task: Task.fromJson({
-            ..._task(3, canEdit: true),
-            'title': '😀' * n,
-          }),
+          task: Task.fromJson({..._task(3, canEdit: true), 'title': '😀' * n}),
         ),
       );
       await t.tap(find.text('Lưu'));

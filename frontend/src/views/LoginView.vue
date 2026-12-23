@@ -56,22 +56,12 @@ async function submit() {
 <template>
   <div class="min-h-screen flex">
     <div class="hidden lg:flex lg:w-1/2 flex-col justify-center px-16 bg-gradient-to-br from-brand-600 to-brand-900 text-white">
-      <div class="flex items-center space-x-3">
-        <div class="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center text-white font-bold text-2xl">
-          <i class="fa-solid fa-cubes"></i>
-        </div>
-        <span class="font-bold text-3xl tracking-wide">NgayDem<span class="text-brand-100">ERP</span></span>
-      </div>
+      <div class="leading-none select-none"><div class="font-extrabold text-4xl tracking-tight"><span class="text-white">Ngay</span><span class="text-white">Dem</span><span class="text-brand-100 ml-0.5">ERP</span></div><div class="mt-1 text-base italic font-medium text-brand-100">Làm ngày làm đêm</div></div>
       <p class="mt-6 text-sm font-medium text-brand-100 max-w-sm">Nền tảng quản trị doanh nghiệp tập trung: công việc, phê duyệt và báo cáo trong một nơi.</p>
     </div>
 
     <div class="flex-1 flex flex-col items-center justify-center p-4 bg-slate-100">
-      <div class="lg:hidden flex items-center space-x-3 mb-6">
-        <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-brand-500/30">
-          <i class="fa-solid fa-cubes"></i>
-        </div>
-        <span class="font-bold text-lg text-slate-800 tracking-wide">NgayDem<span class="text-brand-600">ERP</span></span>
-      </div>
+      <div class="lg:hidden mb-6 text-center"><div class="leading-none select-none"><div class="font-extrabold text-2xl tracking-tight"><span class="text-red-600">Ngay</span><span class="text-slate-900">Dem</span><span class="text-brand-600 ml-0.5">ERP</span></div><div class="mt-1 text-xs italic font-medium text-slate-500">Làm ngày làm đêm</div></div></div>
 
       <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl px-6 py-6">
         <h1 class="font-bold text-slate-800 text-lg">Đăng nhập</h1>

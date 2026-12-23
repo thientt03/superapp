@@ -66,6 +66,7 @@ const _proof = {
   'is_mocked': false,
   'photo': '/9j/',
   'device': 'test',
+  'device_id': 'phone-aaaaaaaaaaaaaaaa',
 };
 
 Map<String, dynamic> _dash({
@@ -208,7 +209,11 @@ void main() {
   testWidgets('đã chấm ra thì nút bị khoá', (t) async {
     await _pump(
       t,
-      (_) async => _json(_dash(attendance: _att(inAt: '08:00', outAt: '17:30'))),
+      (_) async => _json(
+        _dash(
+          attendance: _att(inAt: '08:00', outAt: '17:30'),
+        ),
+      ),
     );
     expect(find.text('Đã chấm ra'), findsOneWidget);
     expect(find.textContaining('ra 17:30'), findsOneWidget);
@@ -231,7 +236,8 @@ void main() {
     await _pump(
       t,
       (_) async => _json(_dash()),
-      capture: () async => throw CaptureException('Hãy bật định vị (GPS) để chấm công'),
+      capture: () async =>
+          throw CaptureException('Hãy bật định vị (GPS) để chấm công'),
     );
     await t.tap(find.text('Chấm vào'));
     await t.pump();

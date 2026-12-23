@@ -15,6 +15,9 @@ from app.schemas import (
     AttendanceLog,
     CheckRequest,
     Employee,
+    EmployeeDevice,
+    Explanation,
+    ExplanationCreate,
     SiteAssignment,
     SiteAssignmentCreate,
     WorkSite,
@@ -28,6 +31,7 @@ SHIFT_END = time(17, 0)
 MAX_ACCURACY_M = 50
 MAX_PHOTO_BYTES = 3 * 1024 * 1024
 MAX_RANGE_DAYS = 62
+EXPLAIN_WINDOW_DAYS = 7  # giải trình được tối đa 7 ngày trước
 
 
 class AttendanceError(Exception):
@@ -80,8 +84,8 @@ def create_site(user_id: str, body: WorkSiteCreate) -> WorkSite:
     with db.pool().connection() as conn:
         _require_admin(conn, user_id)
         r = conn.execute(
-            "INSERT INTO work_sites (name, address, lat, lng, radius_m, active) VALUES (%s,%s,%s,%s,%s,%s) RETURNING *",
-            (body.name, body.address or None, body.lat, body.lng, body.radius_m, body.active),
+            "INSERT INTO work_sites (name, address, map_url, lat, lng, radius_m, active) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+            (body.name, body.address or None, body.map_url or None, body.lat, body.lng, body.radius_m, body.active),
         ).fetchone()
     return WorkSite(**{k: r[k] for k in WorkSite.model_fields})
 
@@ -136,6 +140,20 @@ def _nearest_site(conn, user_id: str, day: date, lat: float, lng: float) -> tupl
     return best, distance_m(lat, lng, best["lat"], best["lng"])
 
 
+def _check_device(conn, user_id: str, body: CheckRequest) -> None:
+    """Lần chấm đầu gắn tài khoản với điện thoại; máy khác bị chặn. Cùng transaction với lượt chấm
+    nên lượt chấm lỗi (ngoài bán kính...) thì cũng không gắn máy."""
+    conn.execute(
+        "INSERT INTO employee_devices (employee_id, device_id, device_name) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING",
+        (user_id, body.device_id, body.device),
+    )
+    bound = conn.execute(
+        "SELECT device_id FROM employee_devices WHERE employee_id = %s", (user_id,)
+    ).fetchone()["device_id"]
+    if bound != body.device_id:
+        raise AttendanceError("Tài khoản đã được gắn với một điện thoại khác. Liên hệ quản lý để đổi máy chấm công")
+
+
 def check(user_id: str, kind: str, body: CheckRequest) -> AttendanceDay:
     if body.is_mocked:
         raise AttendanceError("Phát hiện vị trí giả lập, tắt ứng dụng giả GPS rồi thử lại")
@@ -147,6 +165,7 @@ def check(user_id: str, kind: str, body: CheckRequest) -> AttendanceDay:
     current = store.now()  # giờ server, không tin giờ điện thoại
     today = current.date()
     with db.pool().connection() as conn:
+        _check_device(conn, user_id, body)
         site, dist = _nearest_site(conn, user_id, today, body.lat, body.lng)
         if dist > site["radius_m"]:
             raise AttendanceError(
@@ -190,10 +209,12 @@ def _minutes_between(a: time, b: time) -> int:
 
 def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> list[AttendanceDay]:
     sql = """
-    SELECT l.id, l.employee_id, l.work_date, l.kind, l.at, l.distance_m, s.name AS site_name,
+    SELECT l.id, l.employee_id, l.work_date, l.kind, l.at, l.distance_m, l.explanation_id,
+           COALESCE(s.name, CASE x.location WHEN 'office' THEN 'Tại công ty' ELSE 'Ngoài công ty' END) AS site_name,
            e.full_name, e.avatar_url
     FROM attendance_logs l
-    JOIN work_sites s ON s.id = l.site_id
+    LEFT JOIN work_sites s ON s.id = l.site_id
+    LEFT JOIN attendance_explanations x ON x.id = l.explanation_id
     JOIN employees e ON e.id = l.employee_id
     WHERE l.work_date BETWEEN %s AND %s
     """
@@ -216,7 +237,9 @@ def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> l
                 return None
             return AttendanceLog(
                 id=x["id"], at=x["at"].astimezone(store.TZ).strftime("%H:%M"),
-                site_name=x["site_name"], distance_m=round(x["distance_m"]),
+                site_name=x["site_name"],
+                distance_m=None if x["distance_m"] is None else round(x["distance_m"]),
+                explained=x["explanation_id"] is not None,
             )
         tin = d["in"]["at"].astimezone(store.TZ).time() if d["in"] else None
         tout = d["out"]["at"].astimezone(store.TZ).time() if d["out"] else None
@@ -272,7 +295,7 @@ def list_all(user_id: str, start: date | None, end: date | None) -> list[Attenda
 def photo_path(user_id: str, log_id: int) -> Path:
     with db.pool().connection() as conn:
         r = conn.execute("SELECT employee_id, photo FROM attendance_logs WHERE id = %s", (log_id,)).fetchone()
-        if r is None or (r["employee_id"] != user_id and not _is_admin(conn, user_id)):
+        if r is None or r["photo"] is None or (r["employee_id"] != user_id and not _is_admin(conn, user_id)):
             raise NotFound
     p = photo_dir() / r["photo"]
     if not p.is_file():
@@ -300,11 +323,11 @@ JOIN work_sites s ON s.id = a.site_id
 """
 
 
-def list_assignments(user_id: str, day: date | None) -> list[SiteAssignment]:
+def list_assignments(user_id: str, day: date | None, mine: bool = False) -> list[SiteAssignment]:
     """Admin thấy mọi phân công, nhân viên chỉ thấy của mình. day: chỉ lấy phân công còn hiệu lực ngày đó."""
     sql, args = ASSIGNMENT_SELECT + " WHERE true", []
     with db.pool().connection() as conn:
-        if not _is_admin(conn, user_id):
+        if mine or not _is_admin(conn, user_id):
             sql += " AND a.employee_id = %s"
             args.append(user_id)
         if day is not None:
@@ -329,8 +352,201 @@ def create_assignment(user_id: str, body: SiteAssignmentCreate) -> SiteAssignmen
     return _assignment(r)
 
 
+def delete_site(user_id: str, site_id: int) -> None:
+    with db.pool().connection() as conn:  # một transaction: xoá phân công + điểm cùng lúc
+        _require_admin(conn, user_id)
+        if conn.execute("SELECT 1 FROM work_sites WHERE id = %s FOR UPDATE", (site_id,)).fetchone() is None:
+            raise NotFound
+        # Giữ lịch sử chấm công: điểm đã có lượt chấm thì chỉ cho ngừng, không cho xoá
+        if conn.execute("SELECT 1 FROM attendance_logs WHERE site_id = %s LIMIT 1", (site_id,)).fetchone():
+            raise AttendanceConflict("Điểm này đã có lượt chấm công, không thể xoá. Hãy sửa và bỏ chọn \"Đang sử dụng\" để ngừng")
+        conn.execute("DELETE FROM site_assignments WHERE site_id = %s", (site_id,))
+        conn.execute("DELETE FROM work_sites WHERE id = %s", (site_id,))
+
+
+def list_devices(user_id: str) -> list[EmployeeDevice]:
+    with db.pool().connection() as conn:
+        _require_admin(conn, user_id)
+        rows = conn.execute(
+            "SELECT d.*, e.full_name, e.avatar_url FROM employee_devices d JOIN employees e ON e.id = d.employee_id ORDER BY e.full_name"
+        ).fetchall()
+    return [
+        EmployeeDevice(
+            employee=Employee(id=r["employee_id"], full_name=r["full_name"], avatar_url=r["avatar_url"]),
+            device_name=r["device_name"], bound_at=r["bound_at"],
+        )
+        for r in rows
+    ]
+
+
+def unbind_device(user_id: str, employee_id: str) -> None:
+    with db.pool().connection() as conn:
+        _require_admin(conn, user_id)
+        if conn.execute("DELETE FROM employee_devices WHERE employee_id = %s", (employee_id,)).rowcount == 0:
+            raise NotFound
+
+
 def delete_assignment(user_id: str, assignment_id: int) -> None:
     with db.pool().connection() as conn:
         _require_admin(conn, user_id)
         if conn.execute("DELETE FROM site_assignments WHERE id = %s", (assignment_id,)).rowcount == 0:
             raise NotFound
+
+
+# ---------- Giải trình công ----------
+
+KIND_LABEL = {"in": "giờ vào", "out": "giờ ra"}
+
+EXPLANATION_SELECT = """
+SELECT x.*, e.full_name, e.avatar_url, s.name AS site_name, r.full_name AS reviewer_name
+FROM attendance_explanations x
+JOIN employees e ON e.id = x.employee_id
+LEFT JOIN work_sites s ON s.id = x.site_id
+LEFT JOIN employees r ON r.id = x.reviewer_id
+"""
+
+
+def _explanation(r: dict) -> Explanation:
+    return Explanation(
+        id=r["id"],
+        employee=Employee(id=r["employee_id"], full_name=r["full_name"], avatar_url=r["avatar_url"]),
+        work_date=r["work_date"].isoformat(), kind=r["kind"],
+        check_in=r["check_in"].strftime("%H:%M") if r["check_in"] else None,
+        check_out=r["check_out"].strftime("%H:%M") if r["check_out"] else None,
+        location=r["location"], site_id=r["site_id"], site_name=r["site_name"], reason=r["reason"], photo_count=len(r["photos"]),
+        status=r["status"], review_note=r["review_note"], reviewer_name=r["reviewer_name"],
+        reviewed_at=r["reviewed_at"], created_at=r["created_at"],
+    )
+
+
+def _get_explanation(conn, ex_id: int) -> Explanation:
+    return _explanation(conn.execute(EXPLANATION_SELECT + " WHERE x.id = %s", (ex_id,)).fetchone())
+
+
+def _kinds(kind: str) -> list[str]:
+    return ["in", "out"] if kind == "both" else [kind]
+
+
+def _existing_kinds(conn, employee_id: str, day: date) -> set[str]:
+    return {
+        r["kind"]
+        for r in conn.execute(
+            "SELECT kind FROM attendance_logs WHERE employee_id = %s AND work_date = %s", (employee_id, day)
+        )
+    }
+
+
+def _check_explanation_logs(kind: str, done: set[str]) -> None:
+    for k in _kinds(kind):
+        if k in done:
+            raise AttendanceConflict(f"Ngày này đã có {KIND_LABEL[k]}, không cần giải trình")
+    if kind == "out" and "in" not in done:
+        raise AttendanceConflict("Ngày này chưa có giờ vào, hãy chọn giải trình cả ngày")
+
+
+def create_explanation(user_id: str, body: ExplanationCreate) -> Explanation:
+    now = store.now()
+    today = now.date()
+    if body.work_date > today:
+        raise AttendanceError("Không giải trình cho ngày trong tương lai")
+    if (today - body.work_date).days > EXPLAIN_WINDOW_DAYS:
+        raise AttendanceError(f"Chỉ giải trình được trong vòng {EXPLAIN_WINDOW_DAYS} ngày")
+    tin = time.fromisoformat(body.check_in) if body.check_in else None
+    tout = time.fromisoformat(body.check_out) if body.check_out else None
+    if body.kind != "out" and tin is None:
+        raise AttendanceError("Nhập giờ vào")
+    if body.kind != "in" and tout is None:
+        raise AttendanceError("Nhập giờ ra")
+    if body.kind == "in":
+        tout = None
+    if body.kind == "out":
+        tin = None
+    if tin and tout and tout <= tin:
+        raise AttendanceError("Giờ ra phải sau giờ vào")
+    if body.work_date == today and any(t and t > now.time() for t in (tin, tout)):
+        raise AttendanceError("Giờ khai không được ở tương lai")
+    site_id = body.site_id if body.location == "field" else None
+    if body.location == "field" and not body.photos:
+        raise AttendanceError("Làm việc ngoài công ty phải có ít nhất 1 ảnh bằng chứng")
+    photos = [_decode_photo(p) for p in body.photos]
+
+    d = photo_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    names = [f"{uuid.uuid4().hex}.jpg" for _ in photos]
+    try:
+        with db.pool().connection() as conn:
+            if site_id is not None and site_id not in {s["id"] for s in _assigned_sites(conn, user_id, body.work_date)}:
+                raise AttendanceError("Bạn không được phân công điểm này vào ngày đã chọn")
+            _check_explanation_logs(body.kind, _existing_kinds(conn, user_id, body.work_date))
+            for n, data in zip(names, photos):
+                (d / n).write_bytes(data)
+            try:
+                new_id = conn.execute(
+                    """INSERT INTO attendance_explanations
+                       (employee_id, work_date, kind, check_in, check_out, location, site_id, reason, photos)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                    (user_id, body.work_date, body.kind, tin, tout, body.location, site_id, body.reason, names),
+                ).fetchone()["id"]
+            except psycopg.errors.UniqueViolation:
+                raise AttendanceConflict("Ngày này đã có một giải trình đang chờ duyệt")
+            return _get_explanation(conn, new_id)
+    except Exception:
+        for n in names:
+            (d / n).unlink(missing_ok=True)
+        raise
+
+
+def list_explanations(user_id: str, status: str | None, mine: bool = False) -> list[Explanation]:
+    """Admin thấy mọi giải trình, nhân viên chỉ thấy của mình."""
+    sql, args = EXPLANATION_SELECT + " WHERE true", []
+    with db.pool().connection() as conn:
+        if mine or not _is_admin(conn, user_id):
+            sql += " AND x.employee_id = %s"
+            args.append(user_id)
+        if status:
+            sql += " AND x.status = %s"
+            args.append(status)
+        # shortcut: 200 bản ghi mới nhất, chưa phân trang; thêm cursor khi danh sách dài
+        rows = conn.execute(sql + " ORDER BY x.created_at DESC, x.id DESC LIMIT 200", args).fetchall()
+    return [_explanation(r) for r in rows]
+
+
+def review_explanation(user_id: str, ex_id: int, approve: bool, note: str | None) -> Explanation:
+    if not approve and not note:
+        raise AttendanceError("Nhập lý do từ chối")
+    with db.pool().connection() as conn:
+        _require_admin(conn, user_id)
+        x = conn.execute("SELECT * FROM attendance_explanations WHERE id = %s FOR UPDATE", (ex_id,)).fetchone()
+        if x is None:
+            raise NotFound
+        if x["status"] != "pending":
+            raise AttendanceConflict("Giải trình này đã được xử lý")
+        if approve:
+            # KTV có thể đã chấm được trong lúc chờ duyệt
+            _check_explanation_logs(x["kind"], _existing_kinds(conn, x["employee_id"], x["work_date"]))
+            for k in _kinds(x["kind"]):
+                t = x["check_in"] if k == "in" else x["check_out"]
+                conn.execute(
+                    """INSERT INTO attendance_logs (employee_id, work_date, kind, at, site_id, device, explanation_id)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                    (x["employee_id"], x["work_date"], k, datetime.combine(x["work_date"], t, store.TZ),
+                     x["site_id"], "Giải trình", ex_id),
+                )
+        conn.execute(
+            "UPDATE attendance_explanations SET status = %s, reviewer_id = %s, review_note = %s, reviewed_at = now() WHERE id = %s",
+            ("approved" if approve else "rejected", user_id, note or None, ex_id),
+        )
+        return _get_explanation(conn, ex_id)
+
+
+def explanation_photo_path(user_id: str, ex_id: int, idx: int) -> Path:
+    with db.pool().connection() as conn:
+        r = conn.execute("SELECT employee_id, photos FROM attendance_explanations WHERE id = %s", (ex_id,)).fetchone()
+        if r is None or (r["employee_id"] != user_id and not _is_admin(conn, user_id)):
+            raise NotFound
+    if not 0 <= idx < len(r["photos"]):
+        raise NotFound
+    p = photo_dir() / r["photos"][idx]
+    if not p.is_file():
+        raise NotFound
+    return p

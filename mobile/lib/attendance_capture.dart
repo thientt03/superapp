@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
 
+import 'device_id.dart';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:geolocator/geolocator.dart';
@@ -26,7 +28,9 @@ Future<Map<String, dynamic>?> captureProof() async {
   }
   if (perm == LocationPermission.denied ||
       perm == LocationPermission.deniedForever) {
-    throw CaptureException('Cần cấp quyền vị trí cho app trong Cài đặt để chấm công');
+    throw CaptureException(
+      'Cần cấp quyền vị trí cho app trong Cài đặt để chấm công',
+    );
   }
 
   // chỉ camera, không cho chọn ảnh có sẵn trong thư viện
@@ -68,7 +72,10 @@ Future<Map<String, dynamic>?> captureProof() async {
     'accuracy_m': pos.accuracy,
     'is_mocked': pos.isMocked,
     'photo': base64Encode(await photo.readAsBytes()),
-    'device': _clip('${Platform.operatingSystem} ${Platform.operatingSystemVersion}'),
+    'device': _clip(
+      '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+    ),
+    'device_id': await deviceId(),
   };
 }
 

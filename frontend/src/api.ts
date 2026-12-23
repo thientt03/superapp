@@ -203,7 +203,28 @@ export interface AttendanceLog {
   id: number
   at: string
   site_name: string
-  distance_m: number
+  distance_m: number | null
+  explained: boolean
+}
+export type ExplanationKind = 'in' | 'out' | 'both'
+export type ExplanationStatus = 'pending' | 'approved' | 'rejected'
+export interface Explanation {
+  id: number
+  employee: Employee
+  work_date: string
+  kind: ExplanationKind
+  check_in: string | null
+  check_out: string | null
+  location: 'office' | 'field'
+  site_id: number | null
+  site_name: string | null
+  reason: string
+  photo_count: number
+  status: ExplanationStatus
+  review_note: string | null
+  reviewer_name: string | null
+  reviewed_at: string | null
+  created_at: string
 }
 export interface AttendanceDay {
   date: string
@@ -217,12 +238,18 @@ export interface WorkSite {
   id: number
   name: string
   address: string | null
+  map_url: string | null
   lat: number
   lng: number
   radius_m: number
   active: boolean
 }
 export type WorkSiteInput = Omit<WorkSite, 'id'>
+export interface EmployeeDevice {
+  employee: Employee
+  device_name: string | null
+  bound_at: string
+}
 export interface SiteAssignment {
   id: number
   employee: Employee
@@ -241,17 +268,42 @@ export interface SiteAssignmentCreate {
 export const listAttendance = (p: { date_from: string; date_to: string }) =>
   request<AttendanceDay[]>(`/api/attendance${qs(p)}`)
 /** Ảnh chấm công cần header Bearer nên tải qua fetch rồi tạo object URL (nhớ revoke). */
-export async function attendancePhotoUrl(logId: number): Promise<string> {
+// Ảnh cần header Authorization nên không gán thẳng vào <img src>; tải về rồi tạo blob URL (nhớ revoke).
+async function photoBlobUrl(path: string): Promise<string> {
   const headers = new Headers()
   if (token.value) headers.set('Authorization', `Bearer ${token.value}`)
-  const r = await fetch(`${BASE_URL}/api/attendance/photos/${logId}`, { headers })
+  const r = await fetch(`${BASE_URL}${path}`, { headers })
   if (!r.ok) throw new ApiError(r.status, 'Không tải được ảnh')
   return URL.createObjectURL(await r.blob())
 }
+export const attendancePhotoUrl = (logId: number) => photoBlobUrl(`/api/attendance/photos/${logId}`)
+export const explanationPhotoUrl = (id: number, idx: number) => photoBlobUrl(`/api/attendance/explanations/${id}/photos/${idx}`)
+export const listExplanations = (status?: ExplanationStatus, mine = false) =>
+  request<Explanation[]>(`/api/attendance/explanations${qs({ status, mine: mine ? 'true' : undefined })}`)
+export interface ExplanationCreate {
+  work_date: string
+  kind: ExplanationKind
+  check_in?: string
+  check_out?: string
+  location: 'office' | 'field'
+  site_id?: number
+  reason: string
+  photos: string[]
+}
+export const createExplanation = (b: ExplanationCreate) => request<Explanation>('/api/attendance/explanations', json('POST', b))
+export const approveExplanation = (id: number, note?: string) =>
+  request<Explanation>(`/api/attendance/explanations/${id}/approve`, json('POST', { note: note || null }))
+export const rejectExplanation = (id: number, note: string) =>
+  request<Explanation>(`/api/attendance/explanations/${id}/reject`, json('POST', { note }))
+export const resolveMapsLink = (url: string) => request<{ url: string }>(`/api/maps/resolve${qs({ url })}`)
 export const listWorkSites = () => request<WorkSite[]>('/api/work-sites')
 export const createWorkSite = (b: WorkSiteInput) => request<WorkSite>('/api/work-sites', json('POST', b))
 export const updateWorkSite = (id: number, b: Partial<WorkSiteInput>) => request<WorkSite>(`/api/work-sites/${id}`, json('PATCH', b))
-export const listAssignments = (day?: string) => request<SiteAssignment[]>(`/api/site-assignments${qs({ day })}`)
+export const deleteWorkSite = (id: number) => request<void>(`/api/work-sites/${id}`, json('DELETE'))
+export const listDevices = () => request<EmployeeDevice[]>('/api/employee-devices')
+export const unbindDevice = (employeeId: string) => request<void>(`/api/employee-devices/${encodeURIComponent(employeeId)}`, json('DELETE'))
+export const listAssignments = (day?: string, mine = false) =>
+  request<SiteAssignment[]>(`/api/site-assignments${qs({ day, mine: mine ? 'true' : undefined })}`)
 export const createAssignment = (b: SiteAssignmentCreate) => request<SiteAssignment>('/api/site-assignments', json('POST', b))
 export const deleteAssignment = (id: number) => request<void>(`/api/site-assignments/${id}`, json('DELETE'))
 

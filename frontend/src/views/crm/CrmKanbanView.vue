@@ -71,13 +71,13 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
       </button>
     </PageHeader>
 
-    <div class="flex gap-4 overflow-x-auto pb-2">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pb-2">
       <section
         v-for="s in STAGES"
         :key="s.value"
         :data-stage="s.value"
         :aria-label="s.label"
-        class="w-72 shrink-0 bg-slate-100 rounded-2xl p-3 border-2 transition-colors"
+        class="min-w-0 bg-slate-100 rounded-2xl p-3 border-2 transition-colors"
         :class="overStage === s.value ? 'border-brand-500 bg-brand-50' : 'border-transparent'"
         @dragover.prevent="overStage = s.value"
         @dragleave="overStage = ''"

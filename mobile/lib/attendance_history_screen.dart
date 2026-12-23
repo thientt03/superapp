@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'explanations_screen.dart';
 import 'models.dart';
 import 'tasks_screen.dart' show fmtDate, taskBadge;
 
@@ -22,8 +23,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   bool _error = false;
   int _gen = 0;
 
-  String get _ym =>
-      '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+  String get _ym => '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -66,7 +66,9 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
           ),
           Padding(
             padding: const EdgeInsets.all(12),
-            child: Text('${log.at} · ${log.siteName} · cách ${log.distanceM} m'),
+            child: Text(
+              '${log.at} · ${log.siteName}${log.distanceM == null ? '' : ' · cách ${log.distanceM} m'}',
+            ),
           ),
         ],
       ),
@@ -74,7 +76,7 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   );
 
   Widget _logLine(String label, AttendanceLog? log) => InkWell(
-    onTap: log == null ? null : () => _showPhoto(log),
+    onTap: log == null || log.explained ? null : () => _showPhoto(log),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -90,7 +92,9 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (log != null)
+          if (log != null && log.explained)
+            taskBadge('Giải trình', const Color(0xFF7C3AED))
+          else if (log != null)
             const Icon(Icons.photo_outlined, size: 16, color: _slate400),
         ],
       ),
@@ -137,7 +141,23 @@ class _AttendanceHistoryScreenState extends State<AttendanceHistoryScreen> {
   Widget build(BuildContext context) {
     final days = _days;
     return Scaffold(
-      appBar: AppBar(title: const Text('Lịch sử chấm công')),
+      appBar: AppBar(
+        title: const Text('Lịch sử chấm công'),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ExplanationsScreen(api: widget.api),
+                ),
+              );
+              _load(); // giải trình có thể đã được duyệt
+            },
+            icon: const Icon(Icons.edit_note),
+            label: const Text('Giải trình'),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Row(

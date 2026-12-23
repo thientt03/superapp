@@ -70,7 +70,11 @@ class ApiClient {
   ) async => AttendanceDay.fromJson(
     (await _send(
       (h) => _client.post(
-        _u(kind == 'in' ? '/api/attendance/check-in' : '/api/attendance/check-out'),
+        _u(
+          kind == 'in'
+              ? '/api/attendance/check-in'
+              : '/api/attendance/check-out',
+        ),
         headers: {...h, 'Content-Type': 'application/json'},
         body: jsonEncode(proof),
       ),
@@ -80,16 +84,52 @@ class ApiClient {
 
   Future<List<AttendanceDay>> fetchMyAttendance(String month) async =>
       ((await _send(
-                (h) => _client.get(
-                  _u('/api/attendance/me').replace(queryParameters: {'month': month}),
-                  headers: h,
-                ),
-              ))
-              as List)
+            (h) => _client.get(
+              _u('/api/attendance/me')
+                  .replace(queryParameters: {'month': month}),
+              headers: h,
+            ),
+          )) as List)
           .map((e) => AttendanceDay.fromJson(e as Map<String, dynamic>))
           .toList();
 
   String photoUrl(int logId) => '$baseUrl/api/attendance/photos/$logId';
+  String explanationPhotoUrl(int id, int idx) =>
+      '$baseUrl/api/attendance/explanations/$id/photos/$idx';
+
+  Future<List<SiteAssignment>> fetchMyAssignments() async =>
+      ((await _send(
+            (h) => _client.get(
+              _u('/api/site-assignments')
+                  .replace(queryParameters: {'mine': 'true'}),
+              headers: h,
+            ),
+          )) as List)
+          .map((e) => SiteAssignment.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  Future<List<Explanation>> fetchMyExplanations() async =>
+      ((await _send(
+            (h) => _client.get(
+              _u('/api/attendance/explanations')
+                  .replace(queryParameters: {'mine': 'true'}),
+              headers: h,
+            ),
+          )) as List)
+          .map((e) => Explanation.fromJson(e as Map<String, dynamic>))
+          .toList();
+
+  Future<Explanation> createExplanation(Map<String, dynamic> body) async =>
+      Explanation.fromJson(
+        (await _send(
+          (h) => _client.post(
+            _u('/api/attendance/explanations'),
+            headers: {...h, 'Content-Type': 'application/json'},
+            body: jsonEncode(body),
+          ),
+          timeout: const Duration(seconds: 90), // tối đa 3 ảnh
+        )) as Map<String, dynamic>,
+      );
   Map<String, String> get authHeaders => {
     if (token != null) 'Authorization': 'Bearer $token',
   };

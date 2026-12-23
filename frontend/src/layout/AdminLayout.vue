@@ -10,7 +10,7 @@ onMounted(refreshSession)
 </script>
 
 <template>
-  <div class="relative h-screen flex flex-col md:flex-row overflow-hidden font-sans antialiased text-slate-800 bg-slate-100">
+  <div class="relative h-screen flex flex-col xl:flex-row overflow-hidden font-sans antialiased text-slate-800 bg-slate-100">
     <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
     <div class="flex-1 flex flex-col h-full overflow-hidden min-w-0">
       <Topbar @menu="sidebarOpen = true" />

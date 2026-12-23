@@ -36,18 +36,85 @@ class AttendanceLog {
   final int id;
   final String at;
   final String siteName;
-  final int distanceM;
+  final int? distanceM; // null: ghi từ giải trình, không có GPS/ảnh
+  final bool explained;
   AttendanceLog({
     required this.id,
     required this.at,
     required this.siteName,
-    required this.distanceM,
+    this.distanceM,
+    this.explained = false,
   });
   factory AttendanceLog.fromJson(Map<String, dynamic> j) => AttendanceLog(
     id: j['id'] as int,
     at: j['at'] as String,
     siteName: j['site_name'] as String,
-    distanceM: j['distance_m'] as int,
+    distanceM: j['distance_m'] as int?,
+    explained: (j['explained'] as bool?) ?? false,
+  );
+}
+
+class SiteAssignment {
+  final int siteId;
+  final String siteName;
+  final String dateFrom;
+  final String? dateTo;
+  SiteAssignment({
+    required this.siteId,
+    required this.siteName,
+    required this.dateFrom,
+    this.dateTo,
+  });
+  factory SiteAssignment.fromJson(Map<String, dynamic> j) => SiteAssignment(
+    siteId: j['site_id'] as int,
+    siteName: j['site_name'] as String,
+    dateFrom: j['date_from'] as String,
+    dateTo: j['date_to'] as String?,
+  );
+
+  /// ymd dạng yyyy-mm-dd, so sánh chuỗi đúng thứ tự ngày.
+  bool activeOn(String ymd) =>
+      dateFrom.compareTo(ymd) <= 0 &&
+      (dateTo == null || dateTo!.compareTo(ymd) >= 0);
+}
+
+class Explanation {
+  final int id;
+  final String workDate;
+  final String kind; // in | out | both
+  final String? checkIn;
+  final String? checkOut;
+  final String location; // office | field
+  final String? siteName;
+  final String reason;
+  final int photoCount;
+  final String status; // pending | approved | rejected
+  final String? reviewNote;
+  Explanation({
+    required this.id,
+    required this.workDate,
+    required this.kind,
+    this.checkIn,
+    this.checkOut,
+    required this.location,
+    this.siteName,
+    required this.reason,
+    required this.photoCount,
+    required this.status,
+    this.reviewNote,
+  });
+  factory Explanation.fromJson(Map<String, dynamic> j) => Explanation(
+    id: j['id'] as int,
+    workDate: j['work_date'] as String,
+    kind: j['kind'] as String,
+    checkIn: j['check_in'] as String?,
+    checkOut: j['check_out'] as String?,
+    location: (j['location'] as String?) ?? 'field',
+    siteName: j['site_name'] as String?,
+    reason: j['reason'] as String,
+    photoCount: j['photo_count'] as int,
+    status: j['status'] as String,
+    reviewNote: j['review_note'] as String?,
   );
 }
 

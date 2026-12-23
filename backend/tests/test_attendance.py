@@ -46,8 +46,11 @@ def reset(monkeypatch):
     auth._tokens.clear()
 
 
+DEV = "phone-aaaaaaaaaaaaaaaa"
+
+
 def body(lat=SITE[0], lng=SITE[1], **kw):
-    return {"lat": lat, "lng": lng, "accuracy_m": 10, "photo": JPEG, "device": "test", **kw}
+    return {"lat": lat, "lng": lng, "accuracy_m": 10, "photo": JPEG, "device": "test", "device_id": DEV, **kw}
 
 
 def test_distance():
@@ -210,3 +213,58 @@ def test_assignment_api():
     assert client.delete(f"/api/site-assignments/{a['id']}", headers=u2).status_code == 403
     assert client.delete(f"/api/site-assignments/{a['id']}").status_code == 204
     assert client.delete(f"/api/site-assignments/{a['id']}").status_code == 404
+
+
+def test_delete_site_keeps_history():
+    sid = client.post("/api/work-sites", json={"name": "Điểm tạm", "lat": 11.0, "lng": 106.6, "radius_m": 300}).json()["id"]
+    assign("u2", site=sid)
+    assert client.delete(f"/api/work-sites/{sid}", headers=token_for("u2")).status_code == 403
+    assert client.delete(f"/api/work-sites/{sid}").status_code == 204
+    assert all(s["id"] != sid for s in client.get("/api/work-sites").json())
+    with db.pool().connection() as conn:
+        assert conn.execute("SELECT 1 FROM site_assignments WHERE site_id = %s", (sid,)).fetchone() is None
+    assert client.delete(f"/api/work-sites/{sid}").status_code == 404
+
+    assert client.post("/api/attendance/check-in", json=body()).status_code == 200
+    r = client.delete("/api/work-sites/1")
+    assert r.status_code == 409 and "Đang sử dụng" in r.json()["detail"]
+    assert any(s["id"] == 1 for s in client.get("/api/work-sites").json())
+
+
+def test_site_map_url_saved_and_validated():
+    link = "https://maps.app.goo.gl/abc123"
+    new = {"name": "Có link", "lat": 11.0, "lng": 106.6, "map_url": link}
+    site = client.post("/api/work-sites", json=new).json()
+    assert site["map_url"] == link
+    r = client.patch(f"/api/work-sites/{site['id']}", json={"map_url": "https://www.google.com/maps/@1,2"})
+    assert r.json()["map_url"] == "https://www.google.com/maps/@1,2"
+    assert client.post("/api/work-sites", json={**new, "map_url": "javascript:alert(1)"}).status_code == 422
+
+
+def test_device_binding():
+    other = "phone-bbbbbbbbbbbbbbbb"
+    # lượt chấm lỗi (ngoài bán kính) không gắn máy
+    assert client.post("/api/attendance/check-in", json=body(lat=SITE[0] + 0.01, device_id=other)).status_code == 422
+    assert client.get("/api/employee-devices").json() == []
+    # lượt chấm đầu thành công gắn máy
+    assert client.post("/api/attendance/check-in", json=body()).status_code == 200
+    devs = client.get("/api/employee-devices").json()
+    assert [(d["employee"]["id"], d["device_name"]) for d in devs] == [("u1", "test")]
+    # máy khác bị chặn
+    r = client.post("/api/attendance/check-out", json=body(device_id=other))
+    assert r.status_code == 422 and "điện thoại khác" in r.json()["detail"]
+    # chỉ admin xem/gỡ
+    assert client.get("/api/employee-devices", headers=token_for("u2")).status_code == 403
+    assert client.delete("/api/employee-devices/u1", headers=token_for("u2")).status_code == 403
+    assert client.delete("/api/employee-devices/u1").status_code == 204
+    assert client.delete("/api/employee-devices/u1").status_code == 404
+    # gỡ xong thì máy mới chấm được và được gắn
+    assert client.post("/api/attendance/check-out", json=body(device_id=other)).status_code == 200
+
+
+def test_device_id_required_and_validated():
+    b = body()
+    del b["device_id"]
+    assert client.post("/api/attendance/check-in", json=b).status_code == 422
+    assert client.post("/api/attendance/check-in", json=body(device_id="short")).status_code == 422
+    assert client.post("/api/attendance/check-in", json=body(device_id="x" * 20 + "'; drop")).status_code == 422

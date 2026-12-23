@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, attendance, auth, store, tasks
+from app import approvals, attendance, auth, maps, store, tasks
 from app.schemas import (
     ApprovalApprove,
     ApprovalCreate,
@@ -28,6 +28,11 @@ from app.schemas import (
     CheckRequest,
     Dashboard,
     Employee,
+    EmployeeDevice,
+    Explanation,
+    ExplanationCreate,
+    ExplanationReview,
+    ExplanationStatus,
     FlowUpdate,
     LoginRequest,
     Status,
@@ -167,6 +172,40 @@ def attendance_photo(log_id: int, user_id: str = Depends(current_user)):
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
+@app.get("/api/maps/resolve", dependencies=[Depends(current_token)])
+def resolve_maps_link(url: str = Query(..., max_length=2000)):
+    try:
+        return {"url": maps.resolve(url)}
+    except maps.MapsLinkError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/attendance/explanations", response_model=Explanation, status_code=201)
+def create_explanation(body: ExplanationCreate, user_id: str = Depends(current_user)):
+    return _att(attendance.create_explanation, user_id, body)
+
+
+@app.get("/api/attendance/explanations", response_model=list[Explanation])
+def explanations(status: ExplanationStatus | None = None, mine: bool = False, user_id: str = Depends(current_user)):
+    return _att(attendance.list_explanations, user_id, status, mine)
+
+
+@app.post("/api/attendance/explanations/{ex_id}/approve", response_model=Explanation)
+def approve_explanation(ex_id: int, body: ExplanationReview, user_id: str = Depends(current_user)):
+    return _att(attendance.review_explanation, user_id, ex_id, True, body.note)
+
+
+@app.post("/api/attendance/explanations/{ex_id}/reject", response_model=Explanation)
+def reject_explanation(ex_id: int, body: ExplanationReview, user_id: str = Depends(current_user)):
+    return _att(attendance.review_explanation, user_id, ex_id, False, body.note)
+
+
+@app.get("/api/attendance/explanations/{ex_id}/photos/{idx}")
+def explanation_photo(ex_id: int, idx: int, user_id: str = Depends(current_user)):
+    path = _att(attendance.explanation_photo_path, user_id, ex_id, idx)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.get("/api/work-sites", response_model=list[WorkSite], dependencies=[Depends(current_token)])
 def work_sites():
     return attendance.list_sites()
@@ -185,13 +224,30 @@ def update_work_site(site_id: int, body: WorkSiteUpdate, user_id: str = Depends(
 
 
 @app.get("/api/site-assignments", response_model=list[SiteAssignment])
-def site_assignments(day: date | None = None, user_id: str = Depends(current_user)):
-    return _att(attendance.list_assignments, user_id, day)
+def site_assignments(day: date | None = None, mine: bool = False, user_id: str = Depends(current_user)):
+    return _att(attendance.list_assignments, user_id, day, mine)
 
 
 @app.post("/api/site-assignments", response_model=SiteAssignment, status_code=201)
 def create_site_assignment(body: SiteAssignmentCreate, user_id: str = Depends(current_user)):
     return _att(attendance.create_assignment, user_id, body)
+
+
+@app.delete("/api/work-sites/{site_id}", status_code=204)
+def delete_work_site(site_id: int, user_id: str = Depends(current_user)):
+    _att(attendance.delete_site, user_id, site_id)
+    return Response(status_code=204)
+
+
+@app.get("/api/employee-devices", response_model=list[EmployeeDevice])
+def employee_devices(user_id: str = Depends(current_user)):
+    return _att(attendance.list_devices, user_id)
+
+
+@app.delete("/api/employee-devices/{employee_id}", status_code=204)
+def unbind_employee_device(employee_id: str, user_id: str = Depends(current_user)):
+    _att(attendance.unbind_device, user_id, employee_id)
+    return Response(status_code=204)
 
 
 @app.delete("/api/site-assignments/{assignment_id}", status_code=204)

@@ -42,3 +42,48 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     opacity: 1;
     background-color: rgba(59, 130, 246, 0.1);
 }
+
+/* Bảng trên điện thoại: mỗi dòng thành một thẻ, ô hiện "Tên cột  giá trị" (nhãn lấy từ data-label). */
+@media (max-width: 767px) {
+  table.rtable, table.rtable tbody, table.rtable tr, table.rtable td { display: block; width: 100%; }
+  table.rtable thead { display: none; }
+  table.rtable tr { padding: 0.5rem 0; }
+  table.rtable td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.375rem 1rem !important; text-align: right; overflow-wrap: anywhere; }
+  table.rtable td > * { min-width: 0; }
+  table.rtable td[data-label]::before {
+    content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+    font-size: 10px; font-weight: 600; text-transform: uppercase; color: #64748b;
+  }
+  table.rtable td:not([data-label]) { justify-content: center; text-align: center; }
+  table.rtable td[data-label=""]::before { content: none; }
+  table.rtable td[data-label=""] { justify-content: flex-end; }
+}
+
+/* Select đồng nhất giữa các trình duyệt: Safari bỏ qua viền/padding của select gốc (thấp hơn ô input, không viền).
+   Bỏ giao diện gốc, tự vẽ mũi tên; :not([multiple]) cho đủ độ ưu tiên thắng class px-* để chừa chỗ mũi tên. */
+@layer base {
+  select { background-color: #fff; }
+}
+select:not([multiple]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+  background-position: right 0.6rem center;
+  background-repeat: no-repeat;
+  background-size: 1.1em 1.1em;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.6; }
+
+/* Safari pads the inner date/time editor and each field, making these inputs taller than text inputs and selects */
+input::-webkit-datetime-edit,
+input::-webkit-datetime-edit-fields-wrapper { padding: 0; line-height: inherit; }
+input::-webkit-datetime-edit-month-field,
+input::-webkit-datetime-edit-day-field,
+input::-webkit-datetime-edit-year-field,
+input::-webkit-datetime-edit-hour-field,
+input::-webkit-datetime-edit-minute-field,
+input::-webkit-datetime-edit-meridiem-field { padding-top: 0; padding-bottom: 0; }
+input::-webkit-date-and-time-value { text-align: left; }

@@ -16,6 +16,6 @@ def clean_tasks():
 
     with db.pool().connection() as conn:
         conn.execute("TRUNCATE tasks RESTART IDENTITY")
-        conn.execute("TRUNCATE attendance_logs, site_assignments RESTART IDENTITY")
+        conn.execute("TRUNCATE attendance_logs, attendance_explanations, site_assignments, employee_devices RESTART IDENTITY")
         conn.execute("DELETE FROM work_sites WHERE id > 1")
         conn.execute("TRUNCATE approval_requests, approval_flow_steps RESTART IDENTITY CASCADE")
