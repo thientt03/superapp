@@ -42,7 +42,7 @@ const config = computed<CrudConfig<Branch>>(() => ({
     { key: 'code', label: 'Mã chi nhánh (vd HCM-HQ, để trống để tự sinh)', type: 'text' },
     { key: 'name', label: 'Tên chi nhánh / đơn vị', type: 'text', required: true },
     { key: 'address', label: 'Địa chỉ giao dịch', type: 'text', required: true },
-    { key: 'manager', label: 'Người quản lý', type: 'select', options: managerOpts.value },
+    { key: 'manager', label: 'Người quản lý', type: 'select', options: managerOpts.value, searchable: 'Tìm người quản lý' },
   ],
 }))
 </script>

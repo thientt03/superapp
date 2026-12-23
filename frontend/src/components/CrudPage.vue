@@ -16,6 +16,7 @@ export interface Field<T> {
   type: 'text' | 'number' | 'date' | 'select' | 'textarea' | 'checks'
   required?: boolean; min?: number
   options?: Option[] | ((form: Record<string, string>) => Option[]) // dạng hàm: tính lại theo form đang nhập
+  searchable?: string // danh sách dài (nhân viên...): hiện 5 mục + "Xem thêm" mở hộp tìm; giá trị là tiêu đề hộp tìm
 }
 export interface CrudConfig<T extends Entity> {
   title: string
@@ -44,6 +45,7 @@ import { date, vnd } from '../format'
 import { toast } from '../toast'
 import FormModal from './FormModal.vue'
 import PageHeader from './PageHeader.vue'
+import PickSelect from './PickSelect.vue'
 
 const props = defineProps<{ config: CrudConfig<T> }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -260,7 +262,15 @@ onUnmounted(() => clearTimeout(debounce))
         </fieldset>
         <template v-else>
         <label :for="`f-${f.key}`" class="block text-xs font-semibold text-slate-600 mb-1">{{ f.label }}<span v-if="f.required" class="text-rose-500"> *</span></label>
-        <select v-if="f.type === 'select'" :id="`f-${f.key}`" v-model="form[f.key]" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+        <PickSelect
+          v-if="f.type === 'select' && f.searchable"
+          :id="`f-${f.key}`"
+          v-model="form[f.key]!"
+          :options="optionsOf(f)"
+          :search-title="f.searchable"
+          select-class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+        />
+        <select v-else-if="f.type === 'select'" :id="`f-${f.key}`" v-model="form[f.key]" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
           <option value="">-- Chọn --</option>
           <option v-for="o in optionsOf(f)" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>

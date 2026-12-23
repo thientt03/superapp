@@ -6,6 +6,7 @@ import {
 } from '../api'
 import FormModal from '../components/FormModal.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PickSelect from '../components/PickSelect.vue'
 import { date } from '../format'
 import { toast } from '../toast'
 
@@ -64,6 +65,7 @@ async function fail(e: unknown) {
 }
 
 const employees = ref<Employee[]>([])
+const employeeOpts = computed(() => employees.value.map((e) => ({ value: e.id, label: e.full_name })))
 const open = ref(false)
 const editing = ref<Task | null>(null)
 const form = reactive({ title: '', description: '', assignee_id: '', due_date: '', priority: 'medium' as TaskPriority, status: 'todo' as TaskStatus })
@@ -212,10 +214,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
       </div>
       <div>
         <label for="t-assignee" class="block text-xs font-semibold text-slate-600 mb-1">Người thực hiện *</label>
-        <select id="t-assignee" v-model="form.assignee_id" :disabled="readOnly" :class="inp">
-          <option value="">-- Chọn --</option>
-          <option v-for="e in employees" :key="e.id" :value="e.id">{{ e.full_name }}</option>
-        </select>
+        <PickSelect id="t-assignee" v-model="form.assignee_id" :options="employeeOpts" :disabled="readOnly" :select-class="inp" />
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>

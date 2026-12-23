@@ -47,7 +47,7 @@ const config = computed<CrudConfig<Department>>(() => ({
     { key: 'name', label: 'Tên phòng ban', type: 'text', required: true },
     { key: 'parent', label: 'Phòng ban cha', type: 'select', options: parentOpts.value },
     { key: 'branch', label: 'Chi nhánh', type: 'select', required: true, options: branchOpts.value },
-    { key: 'head', label: 'Trưởng phòng', type: 'select', options: headOpts.value },
+    { key: 'head', label: 'Trưởng phòng', type: 'select', options: headOpts.value, searchable: 'Tìm trưởng phòng' },
     { key: 'status', label: 'Trạng thái', type: 'select', required: true, options: statusOpts },
   ],
 }))

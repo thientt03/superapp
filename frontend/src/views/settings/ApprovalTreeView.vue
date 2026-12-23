@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ApiError, fetchApprovalTypes, fetchEmployees, updateApprovalFlow, type ApprovalType, type Employee } from '../../api'
 import PageHeader from '../../components/PageHeader.vue'
 import FormModal from '../../components/FormModal.vue'
+import PickSelect from '../../components/PickSelect.vue'
 import { toast } from '../../toast'
 
 const MAX = 5
@@ -46,6 +47,7 @@ async function edit(t: ApprovalType) {
 }
 
 const available = computed(() => employees.value.filter((e) => !chain.value.some((c) => c.id === e.id)))
+const availableOpts = computed(() => available.value.map((e) => ({ value: e.id, label: e.full_name })))
 const full = computed(() => chain.value.length >= MAX)
 
 function add() {
@@ -123,10 +125,15 @@ onMounted(load)
       </ol>
       <div class="flex gap-2 items-center">
         <label for="tree-pick" class="sr-only">Thêm người duyệt</label>
-        <select id="tree-pick" v-model="pick" :disabled="full" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm">
-          <option value="">-- Chọn người duyệt --</option>
-          <option v-for="e in available" :key="e.id" :value="e.id">{{ e.full_name }}</option>
-        </select>
+        <PickSelect
+          id="tree-pick"
+          v-model="pick"
+          :options="availableOpts"
+          :disabled="full"
+          placeholder="-- Chọn người duyệt --"
+          search-title="Tìm người duyệt"
+          select-class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-sm"
+        />
         <button type="button" :disabled="full || !pick" class="px-3 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold disabled:opacity-60" @click="add">Thêm</button>
       </div>
       <p v-if="full" class="text-xs text-amber-600">Tối đa {{ MAX }} cấp duyệt</p>

@@ -20,6 +20,7 @@ import {
 } from '../../api'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
+import PickSelect from '../../components/PickSelect.vue'
 import { dateTime } from '../../format'
 import { me } from '../../session'
 import { toast } from '../../toast'
@@ -32,6 +33,12 @@ const CHANNEL: Record<Channel, { label: string; badge: string }> = {
 
 const channels = ref<ChannelInfo[]>([])
 const employees = ref<Employee[]>([])
+// Bản thân lên đầu: tự nhận hội thoại là thao tác hay dùng nhất
+const employeeOpts = computed(() =>
+  [...employees.value]
+    .sort((a, b) => Number(b.id === me.value?.id) - Number(a.id === me.value?.id))
+    .map((e) => ({ value: e.id, label: e.full_name + (e.id === me.value?.id ? ' (tôi)' : '') })),
+)
 const items = ref<Conversation[]>([])
 const loading = ref(true)
 const filter = reactive<{ channel: Channel | ''; status: InboxStatus | ''; mine: boolean }>({ channel: '', status: 'open', mine: false })
@@ -161,10 +168,6 @@ async function patch(p: { assignee_id?: string | null; status?: InboxStatus }) {
   }
 }
 
-function onAssign(e: Event) {
-  const v = (e.target as HTMLSelectElement).value
-  patch({ assignee_id: v || null })
-}
 
 const shortTime = (iso: string) => {
   const d = new Date(iso)
@@ -305,10 +308,15 @@ watch(filter, loadList)
               <div class="text-xs text-slate-500">qua {{ CHANNEL[current.channel].label }}</div>
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
-              <select :value="current.assignee?.id ?? ''" aria-label="Người phụ trách" class="flex-1 sm:flex-none sm:w-44 h-8 rounded-lg border border-slate-200 px-3 text-xs" @change="onAssign">
-                <option value="">Chưa giao</option>
-                <option v-for="e in employees" :key="e.id" :value="e.id">{{ e.full_name }}{{ e.id === me?.id ? ' (tôi)' : '' }}</option>
-              </select>
+              <PickSelect
+                :model-value="current.assignee?.id ?? ''"
+                :options="employeeOpts"
+                placeholder="Chưa giao"
+                search-title="Tìm người phụ trách"
+                aria-label="Người phụ trách"
+                select-class="flex-1 sm:flex-none sm:w-44 h-8 rounded-lg border border-slate-200 px-3 text-xs"
+                @update:model-value="(v) => patch({ assignee_id: v || null })"
+              />
               <button
                 v-if="current.status === 'open'"
                 type="button"
