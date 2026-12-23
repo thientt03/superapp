@@ -145,7 +145,7 @@ export interface Conversation {
   channel: Channel
   customer_name: string
   customer_avatar: string | null
-  assignee: Employee | null
+  assignees: Employee[]
   status: InboxStatus
   unread: number
   last_message_at: string
@@ -239,7 +239,7 @@ export const replyConversation = (id: number, body: string, suggestionId?: numbe
   request<ConversationDetail>(`/api/inbox/conversations/${id}/messages`, json('POST', suggestionId ? { body, suggestion_id: suggestionId } : { body }))
 export const fetchAssistant = () => request<{ enabled: boolean }>('/api/inbox/assistant')
 export const suggestReply = (id: number) => request<Suggestion>(`/api/inbox/conversations/${id}/suggest`, json('POST'))
-export const updateConversation = (id: number, patch: { assignee_id?: string | null; status?: InboxStatus }) =>
+export const updateConversation = (id: number, patch: { assignee_ids?: string[]; status?: InboxStatus }) =>
   request<ConversationDetail>(`/api/inbox/conversations/${id}`, json('PATCH', patch))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))

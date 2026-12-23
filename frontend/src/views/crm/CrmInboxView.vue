@@ -20,7 +20,7 @@ import {
 } from '../../api'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
-import PickSelect from '../../components/PickSelect.vue'
+import MultiPick from '../../components/MultiPick.vue'
 import { dateTime } from '../../format'
 import { me } from '../../session'
 import { toast } from '../../toast'
@@ -157,7 +157,7 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-async function patch(p: { assignee_id?: string | null; status?: InboxStatus }) {
+async function patch(p: { assignee_ids?: string[]; status?: InboxStatus }) {
   if (!current.value) return
   try {
     apply(await updateConversation(current.value.id, p))
@@ -168,6 +168,12 @@ async function patch(p: { assignee_id?: string | null; status?: InboxStatus }) {
   }
 }
 
+
+// Danh sách: 2 tên đầu + số người còn lại cho gọn
+const assigneeText = (c: Conversation) => {
+  const n = c.assignees.map((a) => a.full_name)
+  return !n.length ? 'Chưa giao' : n.slice(0, 2).join(', ') + (n.length > 2 ? ` +${n.length - 2}` : '')
+}
 
 const shortTime = (iso: string) => {
   const d = new Date(iso)
@@ -283,8 +289,8 @@ watch(filter, loadList)
                 <span :class="['truncate text-xs', c.unread ? 'text-slate-800' : 'text-slate-500']">{{ c.last_message_preview }}</span>
                 <span v-if="c.unread" class="ml-auto shrink-0 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center">{{ c.unread }}</span>
               </div>
-              <div class="text-[11px] mt-0.5" :class="c.assignee ? 'text-slate-500' : 'text-amber-600'">
-                <i class="fa-solid fa-user-tag mr-1"></i>{{ c.assignee?.full_name ?? 'Chưa giao' }}
+              <div class="text-[11px] mt-0.5 truncate" :class="c.assignees.length ? 'text-slate-500' : 'text-amber-600'">
+                <i class="fa-solid fa-user-tag mr-1"></i>{{ assigneeText(c) }}
                 <span v-if="c.status === 'done'" class="ml-2 text-emerald-600"><i class="fa-solid fa-check mr-0.5"></i>Đã xử lý</span>
               </div>
             </div>
@@ -308,14 +314,14 @@ watch(filter, loadList)
               <div class="text-xs text-slate-500">qua {{ CHANNEL[current.channel].label }}</div>
             </div>
             <div class="flex items-center gap-2 w-full sm:w-auto">
-              <PickSelect
-                :model-value="current.assignee?.id ?? ''"
+              <MultiPick
+                :model-value="current.assignees.map((a) => a.id)"
                 :options="employeeOpts"
                 placeholder="Chưa giao"
                 search-title="Tìm người phụ trách"
                 aria-label="Người phụ trách"
-                select-class="flex-1 sm:flex-none sm:w-44 h-8 rounded-lg border border-slate-200 px-3 text-xs"
-                @update:model-value="(v) => patch({ assignee_id: v || null })"
+                button-class="flex-1 min-w-0 sm:flex-none sm:w-48 h-8 rounded-lg border border-slate-200 px-3 text-xs hover:border-slate-300"
+                @update:model-value="(v) => patch({ assignee_ids: v })"
               />
               <button
                 v-if="current.status === 'open'"

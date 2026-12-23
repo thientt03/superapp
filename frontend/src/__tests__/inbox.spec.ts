@@ -11,7 +11,7 @@ const conv = (over: Partial<Conversation> = {}): Conversation => ({
   channel: 'zalo',
   customer_name: 'Anh Hoàng',
   customer_avatar: null,
-  assignee: null,
+  assignees: [],
   status: 'open',
   unread: 2,
   last_message_at: '2026-12-23T10:00:00+07:00',
@@ -56,7 +56,7 @@ const btn = (w: Awaited<ReturnType<typeof mountView>>, text: string) => w.findAl
 
 describe('CrmInboxView', () => {
   it('hiện danh sách, badge kênh, số chưa đọc và trạng thái kết nối', async () => {
-    const fn = mockFetch(handler([conv(), conv({ id: 2, channel: 'facebook', customer_name: 'Chị Lan', unread: 0, assignee: emp('u2', 'Trần Thị B') })]))
+    const fn = mockFetch(handler([conv(), conv({ id: 2, channel: 'facebook', customer_name: 'Chị Lan', unread: 0, assignees: [emp('u2', 'Trần Thị B')] })]))
     const w = await mountView()
     expect(calls(fn, 'GET', '/api/inbox/conversations?status=open')).toHaveLength(1)
     const text = document.body.textContent!
@@ -127,14 +127,24 @@ describe('CrmInboxView', () => {
     const w = await mountView()
     await w.find('[data-conv="1"]').trigger('click')
     await flushPromises()
-    await w.find('select[aria-label="Người phụ trách"]').setValue('u2')
-    await flushPromises()
-    await w.find('select[aria-label="Người phụ trách"]').setValue('')
-    await flushPromises()
+    const pickBtn = () => w.find('button[aria-label="Người phụ trách"]')
+    const boxes = () => [...document.querySelectorAll('[role="dialog"] input[type="checkbox"]')] as HTMLInputElement[]
+    const save = async () => {
+      ;[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes('Lưu'))!.dispatchEvent(new Event('click'))
+      await flushPromises()
+    }
+    expect(pickBtn().text()).toContain('Chưa giao')
+    // tick 2 người rồi Lưu: gửi 1 lần với cả 2
+    await pickBtn().trigger('click')
+    boxes().forEach((b) => b.click())
+    await save()
+    // mở lại, Lưu mà không đổi gì thì không gửi
+    await pickBtn().trigger('click')
+    await save()
     await btn(w, 'Đã xử lý').trigger('click')
     await flushPromises()
     const bodies = calls(fn, 'PATCH', '/api/inbox/conversations/1').map(([, i]) => JSON.parse(String(i!.body)))
-    expect(bodies).toEqual([{ assignee_id: 'u2' }, { assignee_id: null }, { status: 'done' }])
+    expect(bodies).toEqual([{ assignee_ids: ['u1', 'u2'] }, { status: 'done' }])
     w.unmount()
   })
 

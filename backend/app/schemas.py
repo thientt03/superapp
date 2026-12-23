@@ -222,7 +222,7 @@ class Conversation(BaseModel):
     channel: Channel
     customer_name: str
     customer_avatar: str | None
-    assignee: Employee | None
+    assignees: list[Employee]
     status: InboxStatus
     unread: int
     last_message_at: str
@@ -253,7 +253,7 @@ class Suggestion(BaseModel):
 
 class ConversationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    assignee_id: AssigneeId | None = None  # gửi null để bỏ giao
+    assignee_ids: list[AssigneeId] | None = Field(default=None, max_length=50)  # gửi [] để bỏ giao hết
     status: InboxStatus | None = None
 
 

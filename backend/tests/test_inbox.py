@@ -103,13 +103,20 @@ def test_zalo_reply_payload(monkeypatch):
 
 def test_assign_unassign_and_status():
     c = simulate()
-    r = client.patch(f"/api/inbox/conversations/{c['id']}", json={"assignee_id": "u2"})
-    assert r.json()["assignee"]["full_name"] == "Trần Thị B"
+    url = f"/api/inbox/conversations/{c['id']}"
+    r = client.patch(url, json={"assignee_ids": ["u2"]})
+    assert [a["full_name"] for a in r.json()["assignees"]] == ["Trần Thị B"]
     assert client.get("/api/inbox/conversations?mine=true").json() == []
-    assert client.patch(f"/api/inbox/conversations/{c['id']}", json={"assignee_id": "u1", "status": "done"}).json()["status"] == "done"
+    # nhiều người cùng phụ trách, trùng id thì bỏ trùng
+    r = client.patch(url, json={"assignee_ids": ["u2", "u1", "u1"], "status": "done"})
+    assert r.json()["status"] == "done" and sorted(a["id"] for a in r.json()["assignees"]) == ["u1", "u2"]
     assert [x["id"] for x in client.get("/api/inbox/conversations?mine=true&status=done").json()] == [c["id"]]
-    assert client.patch(f"/api/inbox/conversations/{c['id']}", json={"assignee_id": None}).json()["assignee"] is None
-    assert client.patch(f"/api/inbox/conversations/{c['id']}", json={"assignee_id": "nope"}).status_code == 422
+    # đổi trạng thái không đụng người phụ trách
+    assert len(client.patch(url, json={"status": "open"}).json()["assignees"]) == 2
+    assert client.patch(url, json={"assignee_ids": []}).json()["assignees"] == []
+    assert client.patch(url, json={"assignee_ids": ["u1", "nope"]}).status_code == 422
+    assert client.get(url).json()["assignees"] == []  # lỗi thì không giao dở dang
+    assert client.patch(url, json={"assignee_id": "u1"}).status_code == 422
     # khách nhắn lại thì mở lại
     assert simulate()["status"] == "open"
 

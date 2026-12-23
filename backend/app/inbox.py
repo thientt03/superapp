@@ -91,8 +91,11 @@ def _send(channel: str, external_user_id: str, text: str) -> None:
 # ---------- Đọc / ghi hội thoại ----------
 
 SELECT = """
-SELECT c.*, e.full_name AS a_name, e.avatar_url AS a_avatar
-FROM inbox_conversations c LEFT JOIN employees e ON e.id = c.assignee_id
+SELECT c.*, COALESCE((
+  SELECT json_agg(json_build_object('id', e.id, 'full_name', e.full_name, 'avatar_url', e.avatar_url) ORDER BY e.full_name)
+  FROM inbox_assignees a JOIN employees e ON e.id = a.employee_id WHERE a.conversation_id = c.id
+), '[]') AS assignees
+FROM inbox_conversations c
 """
 
 
@@ -106,7 +109,7 @@ def _conv(r: dict) -> dict:
         channel=r["channel"],
         customer_name=r["customer_name"],
         customer_avatar=r["customer_avatar"],
-        assignee=Employee(id=r["assignee_id"], full_name=r["a_name"], avatar_url=r["a_avatar"]) if r["assignee_id"] else None,
+        assignees=[Employee(**a) for a in r["assignees"]],
         status=r["status"],
         unread=r["unread"],
         last_message_at=_iso(r["last_message_at"]),
@@ -130,7 +133,7 @@ def list_conversations(user_id: str, channel: str | None, status: str | None, mi
         where.append("c.status = %s")
         args.append(status)
     if mine:
-        where.append("c.assignee_id = %s")
+        where.append("EXISTS (SELECT 1 FROM inbox_assignees a WHERE a.conversation_id = c.id AND a.employee_id = %s)")
         args.append(user_id)
     sql = SELECT + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT 200"
     with db.pool().connection() as conn:
@@ -191,12 +194,17 @@ def reply(user_id: str, conv_id: int, body: str) -> ConversationDetail:
 def update(conv_id: int, body: ConversationUpdate) -> ConversationDetail:
     with db.pool().connection() as conn, conn.transaction():
         _row(conn, conv_id, lock=True)
-        if "assignee_id" in body.model_fields_set:
-            if body.assignee_id is not None and conn.execute(
-                "SELECT 1 FROM employees WHERE id = %s", (body.assignee_id,)
-            ).fetchone() is None:
+        if body.assignee_ids is not None:
+            ids = list(dict.fromkeys(body.assignee_ids))
+            found = conn.execute("SELECT count(*) AS n FROM employees WHERE id = ANY(%s)", (ids,)).fetchone()["n"]
+            if found != len(ids):
                 raise Invalid("Không tìm thấy nhân viên được giao")
-            conn.execute("UPDATE inbox_conversations SET assignee_id = %s WHERE id = %s", (body.assignee_id, conv_id))
+            conn.execute("DELETE FROM inbox_assignees WHERE conversation_id = %s", (conv_id,))
+            if ids:
+                conn.execute(
+                    "INSERT INTO inbox_assignees (conversation_id, employee_id) SELECT %s, unnest(%s::text[])",
+                    (conv_id, ids),
+                )
         if body.status is not None:
             conn.execute("UPDATE inbox_conversations SET status = %s WHERE id = %s", (body.status, conv_id))
         return _detail(conn, conv_id)
