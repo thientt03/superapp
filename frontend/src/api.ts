@@ -139,6 +139,7 @@ export interface InboxMessage {
   body: string
   sender: Employee | null
   created_at: string
+  by_agent: boolean
 }
 export interface Conversation {
   id: number
@@ -150,9 +151,23 @@ export interface Conversation {
   unread: number
   last_message_at: string
   last_message_preview: string
+  has_draft: boolean
+  agent_enabled: boolean
+}
+export interface AgentDraft {
+  id: number
+  reply: string
+  topic: string
+  risk: 'low' | 'medium' | 'high'
+  reason: string
+  review_reason: string
+  facts: string[]
+  created_at: string
+  expires_at: string | null
 }
 export interface ConversationDetail extends Conversation {
   messages: InboxMessage[]
+  draft: AgentDraft | null
 }
 
 export class ApiError extends Error {
@@ -242,8 +257,11 @@ export interface AppNotification {
 export const fetchNotifications = () => request<{ unread_count: number; items: AppNotification[] }>('/api/notifications')
 export const markNotificationRead = (id: number) => request<void>(`/api/notifications/${id}/read`, json('POST'))
 export const markAllNotificationsRead = () => request<void>('/api/notifications/read-all', json('POST'))
-export const updateConversation = (id: number, patch: { assignee_ids?: string[]; status?: InboxStatus }) =>
+export const updateConversation = (id: number, patch: { assignee_ids?: string[]; status?: InboxStatus; agent_enabled?: boolean }) =>
   request<ConversationDetail>(`/api/inbox/conversations/${id}`, json('PATCH', patch))
+export const approveDraft = (id: number, body?: string) =>
+  request<ConversationDetail>(`/api/inbox/drafts/${id}/approve`, json('POST', body === undefined ? {} : { body }))
+export const rejectDraft = (id: number) => request<ConversationDetail>(`/api/inbox/drafts/${id}/reject`, json('POST'))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 

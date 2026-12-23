@@ -2,10 +2,12 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  approveDraft,
   fetchEmployees,
   fetchInboxChannels,
   getConversation,
   listConversations,
+  rejectDraft,
   replyConversation,
   simulateIncoming,
   updateConversation,
@@ -44,6 +46,20 @@ const filter = reactive<{ channel: Channel | ''; status: InboxStatus | ''; mine:
 const current = ref<ConversationDetail | null>(null)
 const draft = ref('')
 const sending = ref(false)
+// Nháp của agent: đang sửa nháp nào (gửi bằng ô soạn sẽ thành "duyệt có sửa")
+const editingDraftId = ref<number | null>(null)
+const editing = computed(() => !!current.value?.draft && editingDraftId.value === current.value.draft.id)
+const TOPIC: Record<string, string> = {
+  chao_hoi: 'Chào hỏi', gio_lam_viec: 'Giờ làm việc', dia_chi: 'Địa chỉ', hoi_gia: 'Hỏi giá', ton_kho: 'Tồn kho',
+  don_hang: 'Đơn hàng', bao_gia: 'Báo giá', khao_sat: 'Khảo sát', lap_dat: 'Lắp đặt', bao_hanh: 'Bảo hành',
+  thanh_toan: 'Thanh toán', khieu_nai: 'Khiếu nại', hoan_tien: 'Hoàn tiền', giam_gia: 'Giảm giá', khac: 'Khác',
+}
+const RISK: Record<string, { label: string; cls: string }> = {
+  low: { label: 'Rủi ro thấp', cls: 'bg-emerald-50 text-emerald-700' },
+  medium: { label: 'Rủi ro vừa', cls: 'bg-amber-100 text-amber-800' },
+  high: { label: 'Rủi ro cao', cls: 'bg-rose-100 text-rose-700' },
+}
+const minutesLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000)) : null)
 const thread = ref<HTMLElement | null>(null)
 const composer = ref<HTMLTextAreaElement | null>(null)
 
@@ -78,6 +94,7 @@ async function scrollBottom() {
 }
 
 async function open(id: number) {
+  if (current.value?.id !== id && editingDraftId.value !== null) cancelEdit()
   try {
     current.value = await getConversation(id)
     const row = items.value.find((c) => c.id === id)
@@ -93,7 +110,7 @@ async function poll() {
   await loadList()
   if (!current.value) return
   const row = items.value.find((c) => c.id === current.value!.id)
-  if (row && row.last_message_at !== current.value.last_message_at) await open(row.id)
+  if (row && (row.last_message_at !== current.value.last_message_at || row.has_draft !== !!current.value.draft)) await open(row.id)
 }
 
 function apply(d: ConversationDetail) {
@@ -108,14 +125,42 @@ async function send() {
   if (!body || !current.value || sending.value) return
   sending.value = true
   try {
-    apply(await replyConversation(current.value.id, body))
+    apply(editing.value ? await approveDraft(current.value.draft!.id, body) : await replyConversation(current.value.id, body))
     draft.value = ''
+    editingDraftId.value = null
     scrollBottom()
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
     sending.value = false
   }
+}
+
+async function decideDraft(action: 'approve' | 'reject') {
+  const d = current.value?.draft
+  if (!d || sending.value) return
+  sending.value = true
+  try {
+    apply(action === 'approve' ? await approveDraft(d.id) : await rejectDraft(d.id))
+    toast(action === 'approve' ? 'Đã gửi nháp của Agent' : 'Đã bỏ nháp')
+    scrollBottom()
+  } catch (e) {
+    toast((e as Error).message, 'error')
+    if (current.value) open(current.value.id) // nháp có thể đã bị thay bởi tin mới
+  } finally {
+    sending.value = false
+  }
+}
+function editDraft() {
+  const d = current.value?.draft
+  if (!d) return
+  draft.value = d.reply
+  editingDraftId.value = d.id
+  nextTick(() => composer.value?.focus())
+}
+function cancelEdit() {
+  editingDraftId.value = null
+  draft.value = ''
 }
 
 function onKey(e: KeyboardEvent) {
@@ -126,11 +171,16 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-async function patch(p: { assignee_ids?: string[]; status?: InboxStatus }) {
+async function patch(p: { assignee_ids?: string[]; status?: InboxStatus; agent_enabled?: boolean }) {
   if (!current.value) return
   try {
     apply(await updateConversation(current.value.id, p))
-    toast(p.status === 'done' ? 'Đã đánh dấu xử lý xong' : p.status === 'open' ? 'Đã mở lại hội thoại' : 'Đã cập nhật người phụ trách')
+    toast(
+      p.status === 'done' ? 'Đã đánh dấu xử lý xong'
+      : p.status === 'open' ? 'Đã mở lại hội thoại'
+      : p.agent_enabled !== undefined ? (p.agent_enabled ? 'Đã bật Agent cho hội thoại này' : 'Đã tắt Agent cho hội thoại này')
+      : 'Đã cập nhật người phụ trách',
+    )
     loadList()
   } catch (e) {
     toast((e as Error).message, 'error')
@@ -223,9 +273,9 @@ watch(
       </button>
     </PageHeader>
 
-    <div class="grid lg:grid-cols-[22rem_1fr] gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[32rem]">
+    <div class="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[22rem_minmax(0,1fr)] gap-4 lg:h-[calc(100vh-13rem)] lg:min-h-[32rem]">
       <!-- Danh sách hội thoại -->
-      <section :class="['bg-white rounded-2xl border border-slate-200/80 shadow-sm flex-col min-h-0', current ? 'hidden lg:flex' : 'flex']">
+      <section :class="['bg-white rounded-2xl border border-slate-200/80 shadow-sm flex-col min-h-0 min-w-0', current ? 'hidden lg:flex' : 'flex']">
         <div class="p-3 border-b border-slate-100 space-y-2">
           <div class="flex flex-wrap gap-1.5" role="group" aria-label="Kênh">
             <button type="button" :class="tab(filter.channel === '')" @click="filter.channel = ''">Tất cả</button>
@@ -269,6 +319,7 @@ watch(
               </div>
               <div class="text-[11px] mt-0.5 truncate" :class="c.assignees.length ? 'text-slate-500' : 'text-amber-600'">
                 <i class="fa-solid fa-user-tag mr-1"></i>{{ assigneeText(c) }}
+                <span v-if="c.has_draft" class="ml-2 px-1.5 rounded bg-amber-100 text-amber-800 font-semibold"><i class="fa-solid fa-robot mr-0.5"></i>Chờ duyệt</span>
                 <span v-if="c.status === 'done'" class="ml-2 text-emerald-600"><i class="fa-solid fa-check mr-0.5"></i>Đã xử lý</span>
               </div>
             </div>
@@ -291,7 +342,7 @@ watch(
               <div class="font-bold text-slate-800 truncate">{{ current.customer_name }}</div>
               <div class="text-xs text-slate-500">qua {{ CHANNEL[current.channel].label }}</div>
             </div>
-            <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <MultiPick
                 :model-value="current.assignees.map((a) => a.id)"
                 :options="employeeOpts"
@@ -301,6 +352,15 @@ watch(
                 button-class="flex-1 min-w-0 sm:flex-none sm:w-48 h-8 rounded-lg border border-slate-200 px-3 text-xs hover:border-slate-300"
                 @update:model-value="(v) => patch({ assignee_ids: v })"
               />
+              <button
+                type="button"
+                :aria-pressed="current.agent_enabled"
+                :title="current.agent_enabled ? 'Agent đang soạn nháp cho hội thoại này, bấm để tắt' : 'Agent đang tắt cho hội thoại này, bấm để bật'"
+                :class="['h-8 px-3 shrink-0 whitespace-nowrap rounded-lg text-xs font-semibold', current.agent_enabled ? 'bg-violet-50 text-violet-700 hover:bg-violet-100' : 'bg-slate-100 text-slate-500 hover:bg-slate-200']"
+                @click="patch({ agent_enabled: !current.agent_enabled })"
+              >
+                <i class="fa-solid fa-robot mr-1"></i>{{ current.agent_enabled ? 'Agent bật' : 'Agent tắt' }}
+              </button>
               <button
                 v-if="current.status === 'open'"
                 type="button"
@@ -321,18 +381,52 @@ watch(
                 <div
                   :class="[
                     'px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words',
-                    m.direction === 'out' ? 'bg-brand-600 text-white rounded-br-md' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-md',
+                    m.direction === 'in' ? 'bg-white border border-slate-200 text-slate-800 rounded-bl-md' : m.by_agent ? 'bg-violet-600 text-white rounded-br-md' : 'bg-brand-600 text-white rounded-br-md',
                   ]"
                 >
                   {{ m.body }}
                 </div>
                 <div :class="['text-[11px] text-slate-400 mt-1', m.direction === 'out' ? 'text-right' : '']">
-                  <span v-if="m.sender">{{ m.sender.full_name }} · </span>{{ dateTime(m.created_at) }}
+                  <span v-if="m.by_agent" class="text-violet-600 font-semibold"><i class="fa-solid fa-robot mr-0.5"></i>Agent · </span>
+                  <span v-else-if="m.sender">{{ m.sender.full_name }} · </span>{{ dateTime(m.created_at) }}
                 </div>
               </div>
             </div>
           </div>
 
+          <div v-if="current.draft && !editing" data-draft class="mx-3 mt-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="font-semibold text-violet-700"><i class="fa-solid fa-robot mr-1"></i>Nháp của Agent</span>
+              <span class="px-1.5 py-0.5 rounded bg-white text-slate-700 border border-slate-200">{{ TOPIC[current.draft.topic] ?? current.draft.topic }}</span>
+              <span :class="['px-1.5 py-0.5 rounded font-semibold', RISK[current.draft.risk]?.cls]">{{ RISK[current.draft.risk]?.label }}</span>
+              <span v-if="current.draft.expires_at" class="ml-auto text-slate-500"><i class="fa-regular fa-clock mr-0.5"></i>còn {{ minutesLeft(current.draft.expires_at) }} phút</span>
+            </div>
+            <p class="mt-2 text-sm text-slate-800 whitespace-pre-wrap break-words">{{ current.draft.reply }}</p>
+            <p class="mt-1.5 text-xs text-amber-800"><i class="fa-solid fa-circle-info mr-1"></i>Cần duyệt: {{ current.draft.review_reason }}</p>
+            <details class="mt-1 text-xs text-slate-600">
+              <summary class="cursor-pointer select-none text-slate-500 hover:text-slate-700">Lý do và dữ liệu Agent đã tra</summary>
+              <p class="mt-1">{{ current.draft.reason }}</p>
+              <ul v-if="current.draft.facts.length" class="mt-1 list-disc pl-4 space-y-0.5">
+                <li v-for="(f, i) in current.draft.facts" :key="i" class="break-words">{{ f }}</li>
+              </ul>
+              <p v-else class="mt-1 text-slate-400">Không tra cứu dữ liệu nào</p>
+            </details>
+            <div class="mt-2.5 flex flex-wrap gap-2">
+              <button type="button" :disabled="sending" class="h-9 px-4 rounded-lg bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white text-xs font-semibold" @click="decideDraft('approve')">
+                <i class="fa-solid fa-paper-plane mr-1"></i>Gửi nháp
+              </button>
+              <button type="button" :disabled="sending" class="h-9 px-4 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold" @click="editDraft">
+                <i class="fa-solid fa-pen mr-1"></i>Sửa
+              </button>
+              <button type="button" :disabled="sending" class="h-9 px-4 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold" @click="decideDraft('reject')">
+                <i class="fa-solid fa-xmark mr-1"></i>Bỏ
+              </button>
+            </div>
+          </div>
+          <div v-if="editing" class="mx-3 mt-3 flex items-center gap-2 text-xs text-violet-700">
+            <i class="fa-solid fa-pen"></i><span>Đang sửa nháp của Agent, bấm Gửi để duyệt bản đã sửa</span>
+            <button type="button" class="ml-auto text-slate-500 hover:text-slate-700 underline" @click="cancelEdit">Huỷ sửa</button>
+          </div>
           <form class="flex items-end gap-2 p-3 border-t border-slate-100" @submit.prevent="send">
             <textarea
               ref="composer"

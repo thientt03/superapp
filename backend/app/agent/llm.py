@@ -58,6 +58,10 @@ Khi đã đủ thông tin, trả lời DUY NHẤT một object JSON, không kèm
  "risk": "low|medium|high", "reason": "<vì sao trả lời như vậy, dữ liệu nào đã dùng, điều gì cần người kiểm tra>"}"""
 
 
+def configured() -> bool:
+    return bool(os.environ.get("LLM_API_KEY", "").strip())
+
+
 def _config() -> tuple[str, str, str]:
     key = os.environ.get("LLM_API_KEY", "").strip()
     if not key:

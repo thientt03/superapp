@@ -21,9 +21,25 @@ services:
     environment:
       CORS_ORIGINS: http://localhost:5173
       DATABASE_URL: postgresql://superapp:${POSTGRES_PASSWORD}@postgres:5432/superapp
+    env_file:
+      - path: ./backend/.env
+        required: false
     depends_on:
       postgres:
         condition: service_healthy
+  # Agent CSKH: cùng image backend, chạy vòng lặp xử lý hàng đợi (LLM_API_KEY lấy từ backend/.env)
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.agent.worker"]
+    environment:
+      DATABASE_URL: postgresql://superapp:${POSTGRES_PASSWORD}@postgres:5432/superapp
+    env_file:
+      - path: ./backend/.env
+        required: false
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
   frontend:
     build:
       context: ./frontend

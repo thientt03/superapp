@@ -27,6 +27,7 @@ from app.schemas import (
     Conversation,
     ConversationDetail,
     ConversationUpdate,
+    DraftApprove,
     InboxStatus,
     NotificationFeed,
     ReplyCreate,
@@ -334,6 +335,16 @@ def inbox_reply(conv_id: int, body: ReplyCreate, user_id: str = Depends(current_
 @app.patch("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
 def inbox_update(conv_id: int, body: ConversationUpdate, user_id: str = Depends(current_user)):
     return _inbox(inbox.update, user_id, conv_id, body)
+
+
+@app.post("/api/inbox/drafts/{draft_id}/approve", response_model=ConversationDetail)
+def inbox_draft_approve(draft_id: int, body: DraftApprove, user_id: str = Depends(current_user)):
+    return _inbox(inbox.approve_draft, user_id, draft_id, body.body)
+
+
+@app.post("/api/inbox/drafts/{draft_id}/reject", response_model=ConversationDetail)
+def inbox_draft_reject(draft_id: int, user_id: str = Depends(current_user)):
+    return _inbox(inbox.reject_draft, user_id, draft_id)
 
 
 @app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(current_token)])

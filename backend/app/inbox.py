@@ -11,14 +11,16 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app import db, notifications, store
+from app.agent import jobs
 from app.schemas import (
     ChannelInfo,
     Conversation,
     ConversationDetail,
     ConversationUpdate,
+    DraftOut,
     Employee,
     InboxMessage,
 )
@@ -94,7 +96,8 @@ SELECT = """
 SELECT c.*, COALESCE((
   SELECT json_agg(json_build_object('id', e.id, 'full_name', e.full_name, 'avatar_url', e.avatar_url) ORDER BY e.full_name)
   FROM inbox_assignees a JOIN employees e ON e.id = a.employee_id WHERE a.conversation_id = c.id
-), '[]') AS assignees
+), '[]') AS assignees,
+EXISTS (SELECT 1 FROM inbox_drafts d WHERE d.conversation_id = c.id AND d.status = 'pending') AS has_draft
 FROM inbox_conversations c
 """
 
@@ -114,6 +117,25 @@ def _conv(r: dict) -> dict:
         unread=r["unread"],
         last_message_at=_iso(r["last_message_at"]),
         last_message_preview=r["last_message_preview"],
+        has_draft=r["has_draft"],
+        agent_enabled=r["agent_enabled"],
+    )
+
+
+def _fact(f: dict) -> str:
+    """Tóm tắt 1 lần tra cứu cho người duyệt: tool(tham số) → n kết quả / lỗi."""
+    args = ", ".join(f"{k}={v}" for k, v in (f.get("args") or {}).items())
+    res = f.get("result") or []
+    ok = [x for x in res if "error" not in x]
+    tail = f"{len(ok)} kết quả" if ok else (res[0].get("error", "không có kết quả") if res else "không có kết quả")
+    return f"{f.get('tool')}({args}) → {tail}"
+
+
+def _draft_out(d: dict) -> DraftOut:
+    return DraftOut(
+        id=d["id"], reply=d["reply"], topic=d["topic"], risk=d["risk"], reason=d["reason"],
+        review_reason=d["review_reason"], facts=[_fact(f) for f in d["facts_used"]],
+        created_at=_iso(d["created_at"]), expires_at=_iso(d["expires_at"]) if d["expires_at"] else None,
     )
 
 
@@ -159,9 +181,13 @@ def _detail(conn, conv_id: int) -> ConversationDetail:
                 body=m["body"],
                 sender=Employee(id=m["sender_id"], full_name=m["s_name"], avatar_url=m["s_avatar"]) if m["sender_id"] else None,
                 created_at=_iso(m["created_at"]),
+                by_agent=m["by_agent"],
             )
             for m in msgs
         ],
+        draft=_draft_out(d) if (d := conn.execute(
+            "SELECT * FROM inbox_drafts WHERE conversation_id = %s AND status = 'pending'", (conv_id,)
+        ).fetchone()) else None,
     )
 
 
@@ -180,15 +206,94 @@ def reply(user_id: str, conv_id: int, body: str) -> ConversationDetail:
     _send(r["channel"], r["external_user_id"], body)
     with db.pool().connection() as conn, conn.transaction():
         now = store.now()
+        _store_out(conn, conv_id, body, user_id, False, None, now)
+        # Nhân viên tự trả lời: bỏ nháp đang chờ và cho agent nghỉ ở hội thoại này một lúc
         conn.execute(
-            "INSERT INTO inbox_messages (conversation_id, direction, body, sender_id, created_at) VALUES (%s, 'out', %s, %s, %s)",
-            (conv_id, body, user_id, now),
+            "UPDATE inbox_drafts SET status = 'discarded', decided_by = %s, decided_at = %s WHERE conversation_id = %s AND status = 'pending'",
+            (user_id, now, conv_id),
         )
         conn.execute(
-            "UPDATE inbox_conversations SET unread = 0, last_message_at = %s, last_message_preview = %s WHERE id = %s",
-            (now, body[:200], conv_id),
+            "UPDATE inbox_conversations SET agent_paused_until = %s WHERE id = %s",
+            (now + timedelta(minutes=jobs.settings(conn)["pause_minutes"]), conv_id),
         )
         return _detail(conn, conv_id)
+
+
+def _store_out(conn, conv_id: int, body: str, sender_id: str | None, by_agent: bool, draft_id: int | None, now: datetime) -> None:
+    conn.execute(
+        """INSERT INTO inbox_messages (conversation_id, direction, body, sender_id, by_agent, draft_id, created_at)
+           VALUES (%s, 'out', %s, %s, %s, %s, %s)""",
+        (conv_id, body, sender_id, by_agent, draft_id, now),
+    )
+    conn.execute(
+        "UPDATE inbox_conversations SET unread = 0, last_message_at = %s, last_message_preview = %s WHERE id = %s",
+        (now, body[:200], conv_id),
+    )
+
+
+# ---------- Nháp của agent ----------
+
+
+def deliver_draft(draft_id: int, text: str, status: str, user_id: str | None) -> None:
+    """Gửi nháp đang ở trạng thái 'sending'. user_id None = agent tự gửi. Kênh lỗi thì nháp quay về 'pending'."""
+    with db.pool().connection() as conn:
+        r = conn.execute(
+            """SELECT c.id, c.channel, c.external_user_id FROM inbox_drafts d JOIN inbox_conversations c ON c.id = d.conversation_id
+               WHERE d.id = %s AND d.status = 'sending'""",
+            (draft_id,),
+        ).fetchone()
+    if r is None:
+        raise Conflict("Nháp không còn ở trạng thái gửi")
+    try:
+        _send(r["channel"], r["external_user_id"], text)
+    except ChannelError:
+        with db.pool().connection() as conn:
+            conn.execute("UPDATE inbox_drafts SET status = 'pending' WHERE id = %s AND status = 'sending'", (draft_id,))
+        raise
+    with db.pool().connection() as conn, conn.transaction():
+        now = store.now()
+        _store_out(conn, r["id"], text, user_id, user_id is None, draft_id, now)
+        conn.execute(
+            "UPDATE inbox_drafts SET status = %s, final_text = %s, decided_by = %s, decided_at = %s WHERE id = %s",
+            (status, text, user_id, now, draft_id),
+        )
+
+
+def _take_pending(draft_id: int, new_status: str, user_id: str) -> dict:
+    with db.pool().connection() as conn, conn.transaction():
+        d = conn.execute("SELECT * FROM inbox_drafts WHERE id = %s FOR UPDATE", (draft_id,)).fetchone()
+        if d is None:
+            raise NotFound
+        if d["status"] != "pending":
+            raise Conflict("Nháp này đã được xử lý hoặc đã có tin mới hơn")
+        conn.execute(
+            "UPDATE inbox_drafts SET status = %s, decided_by = %s, decided_at = %s WHERE id = %s",
+            (new_status, user_id, store.now(), draft_id),
+        )
+        return d
+
+
+def approve_draft(user_id: str, draft_id: int, text: str | None) -> ConversationDetail:
+    d = _take_pending(draft_id, "sending", user_id)
+    final = (text or d["reply"]).strip()
+    deliver_draft(draft_id, final, "approved" if final == d["reply"].strip() else "edited", user_id)
+    with db.pool().connection() as conn:
+        return _detail(conn, d["conversation_id"])
+
+
+def reject_draft(user_id: str, draft_id: int) -> ConversationDetail:
+    d = _take_pending(draft_id, "rejected", user_id)
+    with db.pool().connection() as conn:
+        return _detail(conn, d["conversation_id"])
+
+
+def send_agent_text(conv_id: int, text: str, draft_id: int | None) -> None:
+    """Agent gửi một câu cố định (vd. câu giữ chân khi quá hạn duyệt)."""
+    with db.pool().connection() as conn:
+        r = _row(conn, conv_id)
+    _send(r["channel"], r["external_user_id"], text)
+    with db.pool().connection() as conn, conn.transaction():
+        _store_out(conn, conv_id, text, None, True, draft_id, store.now())
 
 
 def _assignee_ids(conn, conv_id: int) -> list[str]:
@@ -216,6 +321,8 @@ def update(user_id: str, conv_id: int, body: ConversationUpdate) -> Conversation
                                  r["last_message_preview"], f"/crm/inbox?c={conv_id}")
         if body.status is not None:
             conn.execute("UPDATE inbox_conversations SET status = %s WHERE id = %s", (body.status, conv_id))
+        if body.agent_enabled is not None:
+            conn.execute("UPDATE inbox_conversations SET agent_enabled = %s WHERE id = %s", (body.agent_enabled, conv_id))
         return _detail(conn, conv_id)
 
 
@@ -246,6 +353,12 @@ def ingest(channel: str, external_user_id: str, name: str, text: str, external_m
             )
             notifications.notify(conn, _assignee_ids(conn, conv_id), "inbox_message", conv_id,
                                  f"Tin mới từ {name[:100]}", text, f"/crm/inbox?c={conv_id}")
+            # Nháp cũ trả lời tin trước đó không còn đúng: bỏ, để agent soạn lại cho cả tin mới
+            conn.execute(
+                "UPDATE inbox_drafts SET status = 'superseded', decided_at = %s WHERE conversation_id = %s AND status = 'pending'",
+                (store.now(), conv_id),
+            )
+            jobs.enqueue(conn, conv_id, store.now())
     return conv_id
 
 

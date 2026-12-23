@@ -16,11 +16,14 @@ const conv = (over: Partial<Conversation> = {}): Conversation => ({
   unread: 2,
   last_message_at: '2026-12-23T10:00:00+07:00',
   last_message_preview: 'Báo giá giúp anh',
+  has_draft: false,
+  agent_enabled: true,
   ...over,
 })
 const detail = (over: Partial<ConversationDetail> = {}): ConversationDetail => ({
   ...conv({ unread: 0 }),
-  messages: [{ id: 1, direction: 'in', body: 'Báo giá giúp anh', sender: null, created_at: '2026-12-23T10:00:00+07:00' }],
+  messages: [{ id: 1, direction: 'in', body: 'Báo giá giúp anh', sender: null, created_at: '2026-12-23T10:00:00+07:00', by_agent: false }],
+  draft: null,
   ...over,
 })
 
@@ -84,7 +87,7 @@ describe('CrmInboxView', () => {
   it('mở hội thoại, gửi trả lời bằng Enter, Shift+Enter không gửi', async () => {
     const fn = mockFetch(
       handler([conv()], () =>
-        res(201, detail({ messages: [...detail().messages, { id: 2, direction: 'out', body: 'Dạ em gửi ạ', sender: emp('u1', 'Nguyễn Văn A'), created_at: '2026-12-23T10:01:00+07:00' }] })),
+        res(201, detail({ messages: [...detail().messages, { id: 2, direction: 'out', body: 'Dạ em gửi ạ', sender: emp('u1', 'Nguyễn Văn A'), created_at: '2026-12-23T10:01:00+07:00', by_agent: false }] })),
       ),
     )
     const w = await mountView()
@@ -186,6 +189,86 @@ describe('CrmInboxView', () => {
     const w = await mountView('/crm/inbox?c=1')
     expect(calls(fn, 'GET', '/api/inbox/conversations/1')).toHaveLength(1)
     expect(w.find('textarea[aria-label="Nội dung trả lời"]').exists()).toBe(true)
+    w.unmount()
+  })
+
+  const withDraft = () =>
+    detail({
+      has_draft: true,
+      draft: {
+        id: 9, reply: 'Dạ vách kính 10mm bên em 650.000đ/m2 ạ', topic: 'hoi_gia', risk: 'medium', reason: 'Lấy từ bảng giá',
+        review_reason: 'Chủ đề chưa được bật tự gửi', facts: ['search_products(query=vach kinh) → 1 kết quả'],
+        created_at: '2026-12-23T10:00:00+07:00', expires_at: null,
+      },
+    })
+
+  it('nháp của Agent: hiện chủ đề, lý do duyệt, dữ liệu đã tra; Gửi nháp và Bỏ', async () => {
+    const fn = mockFetch((u, i) => {
+      if (/\/api\/inbox\/conversations\/\d+$/.test(u) && !i.method) return res(200, withDraft())
+      return handler([conv({ has_draft: true })])(u, i)
+    })
+    const w = await mountView()
+    expect(w.find('[data-conv="1"]').text()).toContain('Chờ duyệt')
+    await w.find('[data-conv="1"]').trigger('click')
+    await flushPromises()
+    const box = w.find('[data-draft]')
+    expect(box.text()).toContain('Dạ vách kính 10mm bên em 650.000đ/m2 ạ')
+    expect(box.text()).toContain('Hỏi giá')
+    expect(box.text()).toContain('Rủi ro vừa')
+    expect(box.text()).toContain('Cần duyệt: Chủ đề chưa được bật tự gửi')
+    expect(box.text()).toContain('search_products(query=vach kinh) → 1 kết quả')
+    await btn(w, 'Gửi nháp').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(calls(fn, 'POST', '/api/inbox/drafts/9/approve')[0]![1]!.body))).toEqual({})
+    expect(w.find('[data-draft]').exists()).toBe(false) // server trả detail không còn nháp
+    w.unmount()
+
+    const fn2 = mockFetch((u, i) => {
+      if (/\/api\/inbox\/conversations\/\d+$/.test(u) && !i.method) return res(200, withDraft())
+      return handler([conv()])(u, i)
+    })
+    const w2 = await mountView()
+    await w2.find('[data-conv="1"]').trigger('click')
+    await flushPromises()
+    await btn(w2, 'Bỏ').trigger('click')
+    await flushPromises()
+    expect(calls(fn2, 'POST', '/api/inbox/drafts/9/reject')).toHaveLength(1)
+    w2.unmount()
+  })
+
+  it('Sửa nháp: đưa vào ô soạn, Gửi thành duyệt có sửa; Huỷ sửa thì gửi như tin thường', async () => {
+    const fn = mockFetch((u, i) => {
+      if (/\/api\/inbox\/conversations\/\d+$/.test(u) && !i.method) return res(200, withDraft())
+      return handler([conv()])(u, i)
+    })
+    const w = await mountView()
+    await w.find('[data-conv="1"]').trigger('click')
+    await flushPromises()
+    await btn(w, 'Sửa').trigger('click')
+    const ta = w.find('textarea[aria-label="Nội dung trả lời"]')
+    expect((ta.element as HTMLTextAreaElement).value).toBe('Dạ vách kính 10mm bên em 650.000đ/m2 ạ')
+    expect(w.find('[data-draft]').exists()).toBe(false)
+    await ta.setValue('Dạ vách kính 10mm 650.000đ/m2 chưa VAT ạ')
+    await w.find('form').trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(String(calls(fn, 'POST', '/api/inbox/drafts/9/approve')[0]![1]!.body))).toEqual({ body: 'Dạ vách kính 10mm 650.000đ/m2 chưa VAT ạ' })
+    expect(calls(fn, 'POST', '/api/inbox/conversations/1/messages')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('tin của Agent có nhãn riêng; nút bật/tắt Agent', async () => {
+    const msgs = [...detail().messages, { id: 2, direction: 'out' as const, body: 'Dạ em chào anh', sender: null, created_at: '2026-12-23T10:01:00+07:00', by_agent: true }]
+    const fn = mockFetch((u, i) => {
+      if (/\/api\/inbox\/conversations\/\d+$/.test(u) && !i.method) return res(200, detail({ messages: msgs }))
+      return handler([conv()])(u, i)
+    })
+    const w = await mountView()
+    await w.find('[data-conv="1"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('Agent · ')
+    await btn(w, 'Agent bật').trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(calls(fn, 'PATCH', '/api/inbox/conversations/1')[0]![1]!.body))).toEqual({ agent_enabled: false })
     w.unmount()
   })
 })

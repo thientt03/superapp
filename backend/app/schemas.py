@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
 
 
 class User(BaseModel):
@@ -230,6 +230,7 @@ class InboxMessage(BaseModel):
     body: str
     sender: Employee | None
     created_at: str
+    by_agent: bool = False
 
 
 class Conversation(BaseModel):
@@ -242,10 +243,30 @@ class Conversation(BaseModel):
     unread: int
     last_message_at: str
     last_message_preview: str
+    has_draft: bool = False
+    agent_enabled: bool = True
+
+
+class DraftOut(BaseModel):
+    id: int
+    reply: str
+    topic: str
+    risk: Literal["low", "medium", "high"]
+    reason: str
+    review_reason: str
+    facts: list[str]
+    created_at: str
+    expires_at: str | None
 
 
 class ConversationDetail(Conversation):
     messages: list[InboxMessage]
+    draft: DraftOut | None = None
+
+
+class DraftApprove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    body: MessageBody | None = None  # gửi kèm nội dung = đã sửa nháp
 
 
 class ReplyCreate(BaseModel):
@@ -257,6 +278,7 @@ class ConversationUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     assignee_ids: list[AssigneeId] | None = Field(default=None, max_length=50)  # gửi [] để bỏ giao hết
     status: InboxStatus | None = None
+    agent_enabled: StrictBool | None = None
 
 
 class SimulateIncoming(BaseModel):
