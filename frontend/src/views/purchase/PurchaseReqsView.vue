@@ -55,7 +55,7 @@ const config: CrudConfig<PurchaseReq> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status !== 'rfq'" type="button" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg" @click="toRfq(row, reload)">Tạo RFQ</button>
+      <button v-if="row.status !== 'rfq'" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Tạo RFQ" @click="toRfq(row, reload)"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span class="sr-only">Tạo RFQ</span></button>
     </template>
   </CrudPage>
 </template>

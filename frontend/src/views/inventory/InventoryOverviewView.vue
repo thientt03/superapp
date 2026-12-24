@@ -62,7 +62,7 @@ onMounted(load)
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+          <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
               <th class="px-6 py-3">Mã SKU</th><th class="px-6 py-3">Tên Vật Tư / Sản Phẩm</th><th class="px-6 py-3">Kho Lưu Trữ</th><th class="px-6 py-3">Tồn Thực Tế</th>
               <th class="px-6 py-3">Ngưỡng An Toàn</th><th class="px-6 py-3">Đơn Giá Nhập</th><th class="px-6 py-3">Trạng Thái</th><th class="px-6 py-3 text-right">Thao Tác</th>
@@ -78,12 +78,12 @@ onMounted(load)
               <td class="px-6 py-3.5">{{ i.min_qty }} {{ i.unit }}</td>
               <td class="px-6 py-3.5">{{ vnd(i.cost) }}</td>
               <td class="px-6 py-3.5">
-                <span v-if="i.qty < i.min_qty" class="px-2.5 py-1 bg-rose-100 text-rose-800 rounded-full font-bold text-[10px]"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Sắp Hết Tồn Kho</span>
-                <span v-else class="px-2.5 py-1 bg-emerald-100 text-emerald-800 rounded-full font-bold text-[10px]">Tồn Kho Dồi Dào</span>
+                <span v-if="i.qty < i.min_qty" class="status text-rose-700">Sắp Hết Tồn Kho</span>
+                <span v-else class="status text-emerald-700">Tồn Kho Dồi Dào</span>
               </td>
               <td class="px-6 py-3.5 text-right">
-                <button v-if="i.qty < i.min_qty" type="button" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-800 font-semibold rounded-lg" @click="makePr(i)">Lập PR Mua</button>
-                <button v-else type="button" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg" @click="toast(`${i.name}: ${i.warehouse}`)">Vị Trí Kho</button>
+                <button v-if="i.qty < i.min_qty" type="button" class="act bg-rose-100 hover:bg-rose-200 text-rose-800" title="Lập PR Mua" @click="makePr(i)"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i><span class="sr-only">Lập PR Mua</span></button>
+                <button v-else type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Vị Trí Kho" @click="toast(`${i.name}: ${i.warehouse}`)"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="sr-only">Vị Trí Kho</span></button>
               </td>
             </tr>
           </tbody>

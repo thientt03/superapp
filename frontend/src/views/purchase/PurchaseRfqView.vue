@@ -48,7 +48,7 @@ const config: CrudConfig<Rfq> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'analyzing' && row.best_vendor" type="button" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg" @click="toPo(row, reload)">Chuyển PO</button>
+      <button v-if="row.status === 'analyzing' && row.best_vendor" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Chuyển PO" @click="toPo(row, reload)"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span class="sr-only">Chuyển PO</span></button>
     </template>
   </CrudPage>
 </template>

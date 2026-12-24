@@ -51,7 +51,7 @@ const config: CrudConfig<Receipt> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 font-semibold rounded-lg" @click="print(row)">In Phiếu</button>
+      <button type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="In Phiếu" @click="print(row)"><i class="fa-solid fa-print" aria-hidden="true"></i><span class="sr-only">In Phiếu</span></button>
     </template>
   </CrudPage>
 </template>

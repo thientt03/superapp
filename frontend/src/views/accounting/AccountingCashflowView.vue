@@ -46,7 +46,7 @@ const config: CrudConfig<CashVoucher> = {
       </div>
     </template>
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg" @click="toast(`Đang in phiếu ${row.code}`)">In Phiếu</button>
+      <button type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="In Phiếu" @click="toast(`Đang in phiếu ${row.code}`)"><i class="fa-solid fa-print" aria-hidden="true"></i><span class="sr-only">In Phiếu</span></button>
     </template>
   </CrudPage>
 </template>

@@ -87,3 +87,20 @@ input::-webkit-datetime-edit-hour-field,
 input::-webkit-datetime-edit-minute-field,
 input::-webkit-datetime-edit-meridiem-field { padding-top: 0; padding-bottom: 0; }
 input::-webkit-date-and-time-value { text-align: left; }
+
+@layer components {
+    /* Trạng thái: chữ màu + chấm, không nền. background:none thắng các lớp bg-* cũ trong cấu hình badge */
+    .status {
+        @apply inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-xs;
+        background: none !important;
+        padding: 0 !important;
+    }
+    .status::before {
+        content: '';
+        @apply size-1.5 shrink-0 rounded-full bg-current;
+    }
+    /* Nút thao tác chỉ có icon; nhãn nằm trong sr-only và title */
+    .act {
+        @apply inline-flex size-8 items-center justify-center rounded-lg text-sm transition-colors align-middle;
+    }
+}

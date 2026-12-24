@@ -38,7 +38,7 @@ const config: CrudConfig<Invoice> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 font-semibold rounded-lg" @click="toast(`Đang tải PDF/XML hóa đơn ${row.code}`)">Tải PDF/XML</button>
+      <button type="button" class="act bg-blue-50 hover:bg-blue-100 text-blue-700" title="Tải PDF/XML" @click="toast(`Đang tải PDF/XML hóa đơn ${row.code}`)"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i><span class="sr-only">Tải PDF/XML</span></button>
     </template>
   </CrudPage>
 </template>

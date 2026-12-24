@@ -43,7 +43,7 @@ const config: CrudConfig<Receivable> = {
       </div>
     </template>
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg" @click="toast(`Đã gửi nhắc nợ tới ${row.customer}`)">Nhắc Nợ</button>
+      <button type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Nhắc Nợ" @click="toast(`Đã gửi nhắc nợ tới ${row.customer}`)"><i class="fa-solid fa-bell" aria-hidden="true"></i><span class="sr-only">Nhắc Nợ</span></button>
     </template>
   </CrudPage>
 </template>

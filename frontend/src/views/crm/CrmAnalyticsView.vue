@@ -73,7 +73,7 @@ const sel = 'bg-slate-50 border border-slate-200 text-slate-700 text-xs font-sem
             <span class="text-xs text-slate-400">Tháng 11/2026</span>
           </div>
           <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+            <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
               <tr><th class="px-5 py-3">Hạng</th><th class="px-5 py-3">Nhân Viên Sales</th><th class="px-5 py-3">Số Hợp Đồng</th><th class="px-5 py-3">Doanh Số Chốt</th><th class="px-5 py-3">Tỉ Lệ Đạt KPI</th><th class="px-5 py-3 text-right">Đánh Giá</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium">

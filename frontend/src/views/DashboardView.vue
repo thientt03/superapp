@@ -105,7 +105,7 @@ onMounted(load)
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+            <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
               <tr>
                 <th class="px-6 py-3">Mã phiếu</th>
                 <th class="px-6 py-3">Người đề xuất</th>
@@ -123,7 +123,7 @@ onMounted(load)
                 <td class="px-6 py-3.5"><span class="px-2 py-1 bg-blue-50 text-blue-700 rounded-md">{{ r.doc_type_name }}</span></td>
                 <td class="px-6 py-3.5 font-semibold">{{ valueText(r) || r.title }}</td>
                 <td class="px-6 py-3.5 text-slate-500">{{ date(r.created_at) }}</td>
-                <td class="px-6 py-3.5 text-right space-x-2"><ApprovalDecision :req="r" @done="reload" /></td>
+                <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-2"><ApprovalDecision :req="r" @done="reload" /></td>
               </tr>
             </tbody>
           </table>

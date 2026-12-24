@@ -43,7 +43,7 @@ const config: CrudConfig<Transfer> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'in_transit'" type="button" class="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 font-semibold rounded-lg" @click="confirmIn(row, reload)">Xác Nhận Nhập</button>
+      <button v-if="row.status === 'in_transit'" type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="Xác Nhận Nhập" @click="confirmIn(row, reload)"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span class="sr-only">Xác Nhận Nhập</span></button>
     </template>
   </CrudPage>
 </template>

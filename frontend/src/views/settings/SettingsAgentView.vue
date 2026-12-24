@@ -125,7 +125,7 @@ async function save() {
         </div>
         <div class="bg-white rounded-2xl border border-slate-200 p-4">
           <div class="text-xs text-slate-500">Học từ nháp đã duyệt</div>
-          <div class="text-2xl font-bold text-violet-700" data-stat="approved">{{ info.approved }}</div>
+          <div class="text-2xl font-bold text-slate-900" data-stat="approved">{{ info.approved }}</div>
         </div>
         <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl border border-slate-200 p-4">
           <div class="text-xs text-slate-500">Bản mô tả văn phong</div>

@@ -49,7 +49,7 @@ const config: CrudConfig<Issue> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 font-semibold rounded-lg" @click="waybill(row)">Vận Đơn</button>
+      <button type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="Vận Đơn" @click="waybill(row)"><i class="fa-solid fa-truck" aria-hidden="true"></i><span class="sr-only">Vận Đơn</span></button>
     </template>
   </CrudPage>
 </template>

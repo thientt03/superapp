@@ -23,7 +23,7 @@ onMounted(async () => (report.value = await getInventoryReport()))
     </div>
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
       <table class="w-full text-left text-xs">
-        <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+        <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
           <tr><th class="px-6 py-3">Mã SKU</th><th class="px-6 py-3">Tên Vật Tư</th><th class="px-6 py-3">Tồn Đầu Kỳ</th><th class="px-6 py-3">Tổng Nhập</th><th class="px-6 py-3">Tổng Xuất</th><th class="px-6 py-3">Tồn Cuối Kỳ</th><th class="px-6 py-3">Giá Trị Tồn Kho</th></tr>
         </thead>
         <tbody class="divide-y divide-slate-100 font-medium">

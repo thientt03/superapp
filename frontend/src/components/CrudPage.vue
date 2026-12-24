@@ -219,32 +219,32 @@ onUnmounted(() => clearTimeout(debounce))
           <h4 class="font-bold text-slate-800">{{ r[config.card.title] }}</h4>
           <p class="text-xs text-slate-500">{{ r[config.card.desc] }}</p>
           <div class="pt-2 space-x-1.5">
-            <button type="button" :aria-label="`Sửa ${r.code}`" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg" @click="openForm(r)">Sửa</button>
-            <button type="button" :aria-label="`Xóa ${r.code}`" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg" @click="remove(r)">Xóa</button>
+            <button type="button" :aria-label="`Sửa ${r.code}`" class="act bg-white hover:bg-slate-100 border border-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
+            <button type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
           </div>
         </article>
       </div>
       <div v-else class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+          <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
-              <th class="px-6 py-3">Mã</th>
-              <th v-for="(c, i) in config.columns" :key="c.key + i" class="px-6 py-3">{{ c.label }}</th>
-              <th class="px-6 py-3 text-right">Thao tác</th>
+              <th class="px-4 py-3 whitespace-nowrap">Mã</th>
+              <th v-for="(c, i) in config.columns" :key="c.key + i" class="px-4 py-3 whitespace-nowrap">{{ c.label }}</th>
+              <th class="px-4 py-3 text-right whitespace-nowrap bg-slate-50 sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
             <tr v-if="!rows.length"><td :colspan="config.columns.length + 2" class="px-6 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
-            <tr v-for="r in rows" :key="r.id" class="hover:bg-slate-50" :class="config.rowClass?.(r)">
-              <td class="px-6 py-3.5 font-bold text-brand-600">{{ r.code }}</td>
-              <td v-for="(c, i) in config.columns" :key="c.key + i" class="px-6 py-3.5">
-                <span v-if="c.format === 'badge'" class="px-2.5 py-1 rounded-full font-bold text-[10px]" :class="c.badge?.[String(rawOf(r, c))]?.cls ?? 'bg-slate-100 text-slate-700'">{{ cell(r, c) }}</span>
+            <tr v-for="r in rows" :key="r.id" class="group hover:bg-slate-50" :class="config.rowClass?.(r)">
+              <td class="px-4 py-3.5 font-bold text-brand-600 whitespace-nowrap">{{ r.code }}</td>
+              <td v-for="(c, i) in config.columns" :key="c.key + i" class="px-4 py-3.5" :class="c.format ? 'whitespace-nowrap' : 'min-w-[8rem]'">
+                <span v-if="c.format === 'badge'" class="status" :class="c.badge?.[String(rawOf(r, c))]?.cls ?? 'bg-slate-100 text-slate-700'">{{ cell(r, c) }}</span>
                 <template v-else>{{ cell(r, c) }}</template>
               </td>
-              <td class="px-6 py-3.5 text-right space-x-1.5">
+              <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1 sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]" :class="config.rowClass?.(r) || 'bg-white group-hover:bg-slate-50'">
                 <slot name="actions" :row="r" :reload="load" />
-                <button type="button" :aria-label="`Sửa ${r.code}`" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg" @click="openForm(r)">Sửa</button>
-                <button type="button" :aria-label="`Xóa ${r.code}`" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg" @click="remove(r)">Xóa</button>
+                <button type="button" :aria-label="`Sửa ${r.code}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
+                <button type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
               </td>
             </tr>
           </tbody>

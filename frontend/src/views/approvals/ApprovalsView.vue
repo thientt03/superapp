@@ -200,7 +200,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
       </div>
       <div v-else class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+          <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
               <th class="px-6 py-3">Mã Phiếu</th>
               <th class="px-6 py-3">Người Đề Xuất</th>
@@ -222,10 +222,10 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
               <td class="px-6 py-3.5 font-bold text-slate-800">{{ r.title }}</td>
               <td class="px-6 py-3.5 font-bold text-emerald-600">{{ valueText(r) }}</td>
               <td class="px-6 py-3.5 text-slate-500">{{ dateTime(r.created_at) }}</td>
-              <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full font-bold text-[10px]" :class="STATUS[r.status].cls">{{ STATUS[r.status].label }}</span></td>
-              <td class="px-6 py-3.5 text-right space-x-1.5" @click.stop>
+              <td class="px-6 py-3.5"><span class="status" :class="STATUS[r.status].cls">{{ STATUS[r.status].label }}</span></td>
+              <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5" @click.stop>
                 <ApprovalDecision :req="r" @done="onDone" />
-                <button v-if="r.can_cancel" type="button" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg" @click="cancel(r)">Hủy</button>
+                <button v-if="r.can_cancel" type="button" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Hủy" @click="cancel(r)"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="sr-only">Hủy</span></button>
               </td>
             </tr>
           </tbody>

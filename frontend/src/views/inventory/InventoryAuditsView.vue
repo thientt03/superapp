@@ -42,7 +42,7 @@ const config: CrudConfig<Audit> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-700 font-semibold rounded-lg" @click="minutes(row)">Biên Bản</button>
+      <button type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="Biên Bản" @click="minutes(row)"><i class="fa-solid fa-file-signature" aria-hidden="true"></i><span class="sr-only">Biên Bản</span></button>
     </template>
   </CrudPage>
 </template>

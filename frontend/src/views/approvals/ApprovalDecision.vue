@@ -45,8 +45,8 @@ async function submit() {
 
 <template>
   <template v-if="req.can_approve">
-    <button type="button" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition-colors" @click.stop="start('approve')">Duyệt</button>
-    <button type="button" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg transition-colors" @click.stop="start('reject')">Từ chối</button>
+    <button type="button" class="act bg-emerald-600 hover:bg-emerald-700 text-white" title="Duyệt" @click.stop="start('approve')"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
+    <button type="button" class="act bg-slate-200 hover:bg-slate-300 text-slate-700" title="Từ chối" @click.stop="start('reject')"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Từ chối</span></button>
   </template>
   <FormModal v-if="mode" :title="mode === 'approve' ? 'Phê duyệt phiếu' : 'Từ chối phiếu'" :busy="busy" :submit-label="mode === 'approve' ? 'Xác nhận duyệt' : 'Xác nhận từ chối'" @click.stop @close="mode = ''" @submit="submit">
     <div>

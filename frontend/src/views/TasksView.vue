@@ -171,7 +171,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
       </div>
       <div v-else class="overflow-x-auto">
         <table class="w-full text-left text-xs">
-          <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+          <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
               <th class="px-6 py-3">Tiêu đề</th>
               <th class="px-6 py-3">{{ scope === 'assigned_to_me' ? 'Người giao' : 'Người thực hiện' }}</th>
@@ -187,12 +187,12 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
             <tr v-for="t in items" :key="t.id" class="hover:bg-slate-50">
               <td class="px-6 py-3.5 font-bold text-slate-800">{{ t.title }}</td>
               <td class="px-6 py-3.5">{{ scope === 'assigned_to_me' ? t.assigner.full_name : t.assignee.full_name }}</td>
-              <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full font-bold text-[10px]" :class="PRIORITY[t.priority].cls">{{ PRIORITY[t.priority].label }}</span></td>
+              <td class="px-6 py-3.5"><span class="status" :class="PRIORITY[t.priority].cls">{{ PRIORITY[t.priority].label }}</span></td>
               <td class="px-6 py-3.5" :class="t.is_overdue ? 'text-rose-600 font-bold' : 'text-slate-500'">{{ t.due_date ? date(t.due_date) : '' }}</td>
-              <td class="px-6 py-3.5"><span class="px-2.5 py-1 rounded-full font-bold text-[10px]" :class="STATUS[t.status].cls">{{ STATUS[t.status].label }}</span></td>
-              <td class="px-6 py-3.5 text-right space-x-1.5">
-                <button type="button" :aria-label="`Sửa ${t.title}`" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg" @click="openForm(t)">Sửa</button>
-                <button v-if="t.can_edit" type="button" :aria-label="`Xóa ${t.title}`" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg" @click="remove(t)">Xóa</button>
+              <td class="px-6 py-3.5"><span class="status" :class="STATUS[t.status].cls">{{ STATUS[t.status].label }}</span></td>
+              <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                <button type="button" :aria-label="`Sửa ${t.title}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(t)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
+                <button v-if="t.can_edit" type="button" :aria-label="`Xóa ${t.title}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(t)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
               </td>
             </tr>
           </tbody>

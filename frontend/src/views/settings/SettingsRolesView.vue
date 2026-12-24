@@ -34,7 +34,7 @@ const config: CrudConfig<Role> = {
 <template>
   <CrudPage :config="config" @changed="loadCounts">
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-brand-50 hover:bg-brand-100 text-brand-600 font-semibold rounded-lg" @click="toast(`Cấu hình quyền: ${row.name}`)">Cấu Hình Quyền</button>
+      <button type="button" class="act bg-brand-50 hover:bg-brand-100 text-brand-600" title="Cấu Hình Quyền" @click="toast(`Cấu hình quyền: ${row.name}`)"><i class="fa-solid fa-user-shield" aria-hidden="true"></i><span class="sr-only">Cấu Hình Quyền</span></button>
     </template>
   </CrudPage>
 </template>

@@ -94,7 +94,7 @@ const BAR: Record<string, string> = { 'Vượt Chỉ Tiêu': 'bg-emerald-100 tex
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+            <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
               <tr><th class="px-6 py-3">Phân Hệ ERP</th><th class="px-6 py-3">Chỉ Số Đạt Được</th><th class="px-6 py-3">Doanh Số / Giá Trị</th><th class="px-6 py-3">Chi Phí Vận Hành</th><th class="px-6 py-3">Tỉ Lệ Đạt KPI</th><th class="px-6 py-3">Đánh Giá Tổng Thể</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium">

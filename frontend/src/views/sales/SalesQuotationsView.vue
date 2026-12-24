@@ -54,7 +54,7 @@ const config: CrudConfig<Quotation> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'pending'" type="button" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded-lg" @click="toOrder(row, reload)">Chuyển SO</button>
+      <button v-if="row.status === 'pending'" type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Chuyển SO" @click="toOrder(row, reload)"><i class="fa-solid fa-cart-arrow-down" aria-hidden="true"></i><span class="sr-only">Chuyển SO</span></button>
     </template>
   </CrudPage>
 </template>

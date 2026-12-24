@@ -52,7 +52,7 @@ const config: CrudConfig<PurchaseOrder> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status !== 'received'" type="button" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg" @click="receive(row, reload)">Nhập Kho (GR)</button>
+      <button v-if="row.status !== 'received'" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Nhập Kho (GR)" @click="receive(row, reload)"><i class="fa-solid fa-dolly" aria-hidden="true"></i><span class="sr-only">Nhập Kho (GR)</span></button>
     </template>
   </CrudPage>
 </template>

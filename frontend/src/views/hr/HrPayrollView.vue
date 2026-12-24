@@ -69,7 +69,7 @@ const config = computed<CrudConfig<PayrollRow>>(() => ({
       </div>
     </template>
     <template #actions="{ row }">
-      <button type="button" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg" @click="toast(`Đã gửi payslip cho ${row.full_name}`)">Gửi Payslip</button>
+      <button type="button" class="act bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="Gửi Payslip" @click="toast(`Đã gửi payslip cho ${row.full_name}`)"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span class="sr-only">Gửi Payslip</span></button>
     </template>
   </CrudPage>
 </template>

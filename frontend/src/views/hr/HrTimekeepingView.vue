@@ -56,7 +56,7 @@ const config: CrudConfig<Attendance> = {
     </template>
     <template #actions="{ row }">
       <button v-if="late(row) > 0" type="button" class="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 font-semibold rounded-lg" @click="toast(`Giải trình đi muộn của ${row.full_name}`)">Giải Trình</button>
-      <button v-else type="button" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-lg" @click="toast(`Log chi tiết của ${row.full_name}`)">Log Chi Tiết</button>
+      <button v-else type="button" class="act bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="Log Chi Tiết" @click="toast(`Log chi tiết của ${row.full_name}`)"><i class="fa-solid fa-list-ul" aria-hidden="true"></i><span class="sr-only">Log Chi Tiết</span></button>
     </template>
   </CrudPage>
 </template>

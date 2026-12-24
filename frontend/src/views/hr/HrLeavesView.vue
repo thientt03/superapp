@@ -61,8 +61,8 @@ const config: CrudConfig<Leave> = {
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
       <template v-if="row.status === 'pending'">
-        <button type="button" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold rounded-lg" @click="decide(row, 'approved', reload)">Duyệt</button>
-        <button type="button" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold rounded-lg" @click="decide(row, 'rejected', reload)">Từ chối</button>
+        <button type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Duyệt" @click="decide(row, 'approved', reload)"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
+        <button type="button" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Từ chối" @click="decide(row, 'rejected', reload)"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Từ chối</span></button>
       </template>
     </template>
   </CrudPage>
