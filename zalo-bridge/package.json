@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.js",
-    "test": "node --test"
+    "test": "node --test",
+    "postinstall": "node scripts/patch-zca.js"
   },
   "dependencies": {
     "zca-js": "2.4.0"
