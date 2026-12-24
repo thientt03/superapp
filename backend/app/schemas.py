@@ -441,6 +441,8 @@ class SiteAssignment(BaseModel):
     site_name: str
     date_from: str
     date_to: str | None
+    start_time: str | None = None  # "HH:MM"; None = ca mặc định
+    end_time: str | None = None
 
 
 class SiteAssignmentCreate(BaseModel):
@@ -449,9 +451,15 @@ class SiteAssignmentCreate(BaseModel):
     site_id: int
     date_from: date
     date_to: date | None = None
+    start_time: HHMM | None = None
+    end_time: HHMM | None = None
 
     @model_validator(mode="after")
     def _range(self):
         if self.date_to is not None and self.date_to < self.date_from:
             raise ValueError("Ngày kết thúc phải sau ngày bắt đầu")
+        if (self.start_time is None) != (self.end_time is None):
+            raise ValueError("Nhập cả giờ vào và giờ ra, hoặc để trống cả hai")
+        if self.start_time is not None and self.end_time <= self.start_time:
+            raise ValueError("Giờ ra phải sau giờ vào")
         return self

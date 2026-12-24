@@ -326,9 +326,13 @@ describe('chấm công, tăng ca, nhân viên', () => {
     await flushPromises()
     await setVal('select[name="employee_id"]', 'u2')
     await setVal('select[name="site_id"]', '1')
+    await setVal('input[name="start_time"]', '13:00')
+    await submit()
+    expect(calls(fn, 'POST', '/api/site-assignments')).toHaveLength(0) // thiếu giờ ra
+    await setVal('input[name="end_time"]', '21:00')
     await submit()
     const a = JSON.parse(String(calls(fn, 'POST', '/api/site-assignments')[0]?.[1]?.body))
-    expect(a).toMatchObject({ employee_id: 'u2', site_id: 1, date_to: null })
+    expect(a).toMatchObject({ employee_id: 'u2', site_id: 1, date_to: null, start_time: '13:00', end_time: '21:00' })
     w.unmount()
   })
 

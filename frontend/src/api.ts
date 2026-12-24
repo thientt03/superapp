@@ -344,12 +344,16 @@ export interface SiteAssignment {
   site_name: string
   date_from: string
   date_to: string | null
+  start_time: string | null
+  end_time: string | null
 }
 export interface SiteAssignmentCreate {
   employee_id: string
   site_id: number
   date_from: string
   date_to: string | null
+  start_time: string | null
+  end_time: string | null
 }
 
 export const listAttendance = (p: { date_from: string; date_to: string }) =>

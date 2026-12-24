@@ -268,3 +268,22 @@ def test_device_id_required_and_validated():
     assert client.post("/api/attendance/check-in", json=b).status_code == 422
     assert client.post("/api/attendance/check-in", json=body(device_id="short")).status_code == 422
     assert client.post("/api/attendance/check-in", json=body(device_id="x" * 20 + "'; drop")).status_code == 422
+
+
+def test_assignment_hours_drive_late_and_overtime(monkeypatch):
+    new = {"employee_id": "u3", "site_id": 1, "date_from": "2026-01-10"}
+    for bad in ({"start_time": "13:00"}, {"start_time": "13:00", "end_time": "12:00"}, {"start_time": "25:00", "end_time": "26:00"}):
+        assert client.post("/api/site-assignments", json={**new, **bad}).status_code == 422, bad
+    r = client.post("/api/site-assignments", json={**new, "start_time": "13:00", "end_time": "21:00"})
+    assert r.status_code == 201 and (r.json()["start_time"], r.json()["end_time"]) == ("13:00", "21:00")
+    u3 = token_for("u3")
+    assert client.get("/api/dashboard", headers=u3).json()["attendance"]["shift_start"] == "13:00"
+
+    set_now(monkeypatch, at(13, 20))
+    assert client.post("/api/attendance/check-in", json=body(), headers=u3).json()["late_minutes"] == 20
+    set_now(monkeypatch, at(21, 45))
+    r = client.post("/api/attendance/check-out", json=body(), headers=token_for("u3"))
+    assert r.json().get("overtime_minutes") == 45, r.text
+    # 08:05 của u1 (không đặt giờ) vẫn theo ca mặc định
+    set_now(monkeypatch, at(8, 5))
+    assert client.post("/api/attendance/check-in", json=body(), headers=token_for("u1")).json()["late_minutes"] == 5

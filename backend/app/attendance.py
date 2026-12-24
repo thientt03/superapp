@@ -210,12 +210,19 @@ def _minutes_between(a: time, b: time) -> int:
 def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> list[AttendanceDay]:
     sql = """
     SELECT l.id, l.employee_id, l.work_date, l.kind, l.at, l.distance_m, l.explanation_id,
+           h.start_time, h.end_time,
            COALESCE(s.name, CASE x.location WHEN 'office' THEN 'Tại công ty' ELSE 'Ngoài công ty' END) AS site_name,
            e.full_name, e.avatar_url
     FROM attendance_logs l
     LEFT JOIN work_sites s ON s.id = l.site_id
     LEFT JOIN attendance_explanations x ON x.id = l.explanation_id
     JOIN employees e ON e.id = l.employee_id
+    LEFT JOIN LATERAL (
+        SELECT a.start_time, a.end_time FROM site_assignments a
+        WHERE a.employee_id = l.employee_id AND a.site_id = l.site_id AND a.start_time IS NOT NULL
+          AND a.date_from <= l.work_date AND (a.date_to IS NULL OR a.date_to >= l.work_date)
+        ORDER BY a.id DESC LIMIT 1
+    ) h ON true
     WHERE l.work_date BETWEEN %s AND %s
     """
     args: list = [start, end]
@@ -249,8 +256,9 @@ def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> l
             employee=Employee(id=r["employee_id"], full_name=r["full_name"], avatar_url=r["avatar_url"]),
             check_in=log(d["in"]),
             check_out=log(d["out"]),
-            late_minutes=max(0, _minutes_between(SHIFT_START, tin)) if tin else 0,
-            overtime_minutes=max(0, _minutes_between(SHIFT_END, tout)) if tout else 0,
+            # giờ vào theo phân công ở điểm chấm vào, giờ ra theo phân công ở điểm chấm ra; không có thì ca mặc định
+            late_minutes=max(0, _minutes_between(d["in"]["start_time"] or SHIFT_START, tin)) if tin else 0,
+            overtime_minutes=max(0, _minutes_between(d["out"]["end_time"] or SHIFT_END, tout)) if tout else 0,
         ))
     return out
 
@@ -261,9 +269,14 @@ def today(user_id: str) -> Attendance:
     d = days[0] if days else None
     with db.pool().connection() as conn:
         sites = [s["name"] for s in _assigned_sites(conn, user_id, day)]
+        h = conn.execute(
+            "SELECT min(start_time) AS s, max(end_time) AS e FROM site_assignments WHERE employee_id = %s"
+            " AND date_from <= %s AND (date_to IS NULL OR date_to >= %s)",
+            (user_id, day, day),
+        ).fetchone()
     return Attendance(
-        shift_start=SHIFT_START.strftime("%H:%M"),
-        shift_end=SHIFT_END.strftime("%H:%M"),
+        shift_start=(h["s"] or SHIFT_START).strftime("%H:%M"),
+        shift_end=(h["e"] or SHIFT_END).strftime("%H:%M"),
         checked_in_at=d.check_in.at if d and d.check_in else None,
         checked_out_at=d.check_out.at if d and d.check_out else None,
         sites_today=sites,
@@ -312,6 +325,8 @@ def _assignment(r: dict) -> SiteAssignment:
         site_id=r["site_id"], site_name=r["site_name"],
         date_from=r["date_from"].isoformat(),
         date_to=r["date_to"].isoformat() if r["date_to"] else None,
+        start_time=r["start_time"].strftime("%H:%M") if r["start_time"] else None,
+        end_time=r["end_time"].strftime("%H:%M") if r["end_time"] else None,
     )
 
 
@@ -345,8 +360,9 @@ def create_assignment(user_id: str, body: SiteAssignmentCreate) -> SiteAssignmen
         if conn.execute("SELECT 1 FROM work_sites WHERE id = %s", (body.site_id,)).fetchone() is None:
             raise AttendanceError("Điểm chấm công không tồn tại")
         new_id = conn.execute(
-            "INSERT INTO site_assignments (employee_id, site_id, date_from, date_to) VALUES (%s,%s,%s,%s) RETURNING id",
-            (body.employee_id, body.site_id, body.date_from, body.date_to),
+            "INSERT INTO site_assignments (employee_id, site_id, date_from, date_to, start_time, end_time)"
+            " VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+            (body.employee_id, body.site_id, body.date_from, body.date_to, body.start_time, body.end_time),
         ).fetchone()["id"]
         r = conn.execute(ASSIGNMENT_SELECT + " WHERE a.id = %s", (new_id,)).fetchone()
     return _assignment(r)

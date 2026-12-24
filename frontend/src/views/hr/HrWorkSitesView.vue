@@ -109,16 +109,18 @@ async function saveSite() {
 }
 
 // ----- Phân công -----
-const asgForm = reactive({ open: false, employee_id: '', site_id: '', date_from: todayStr, date_to: '' })
+const asgForm = reactive({ open: false, employee_id: '', site_id: '', date_from: todayStr, date_to: '', start_time: '', end_time: '' })
 function openAssign() {
-  Object.assign(asgForm, { open: true, employee_id: '', site_id: '', date_from: todayStr, date_to: '' })
+  Object.assign(asgForm, { open: true, employee_id: '', site_id: '', date_from: todayStr, date_to: '', start_time: '', end_time: '' })
 }
 async function saveAssign() {
   if (!asgForm.employee_id || !asgForm.site_id || !asgForm.date_from) return toast('Chọn nhân viên, điểm và ngày bắt đầu', 'error')
   if (asgForm.date_to && asgForm.date_to < asgForm.date_from) return toast('Ngày kết thúc phải sau ngày bắt đầu', 'error')
+  if (!asgForm.start_time !== !asgForm.end_time) return toast('Nhập cả giờ vào và giờ ra, hoặc để trống cả hai', 'error')
+  if (asgForm.start_time && asgForm.end_time <= asgForm.start_time) return toast('Giờ ra phải sau giờ vào', 'error')
   busy.value = true
   try {
-    await createAssignment({ employee_id: asgForm.employee_id, site_id: Number(asgForm.site_id), date_from: asgForm.date_from, date_to: asgForm.date_to || null })
+    await createAssignment({ employee_id: asgForm.employee_id, site_id: Number(asgForm.site_id), date_from: asgForm.date_from, date_to: asgForm.date_to || null, start_time: asgForm.start_time || null, end_time: asgForm.end_time || null })
     asgForm.open = false
     toast('Đã phân công')
     await load()
@@ -205,7 +207,7 @@ const input = 'border border-slate-200 rounded-lg px-3 py-2 text-sm w-full'
         <p v-if="!shownAssignments.length" class="p-4 text-sm text-slate-500">Chưa có phân công nào</p>
         <table v-else class="rtable w-full text-xs mt-2">
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 text-left">
-            <tr><th class="px-4 py-2">KTV</th><th class="px-4 py-2">Điểm</th><th class="px-4 py-2">Từ ngày</th><th class="px-4 py-2">Đến ngày</th><th class="px-4 py-2"></th></tr>
+            <tr><th class="px-4 py-2">KTV</th><th class="px-4 py-2">Điểm</th><th class="px-4 py-2">Từ ngày</th><th class="px-4 py-2">Đến ngày</th><th class="px-4 py-2">Giờ làm</th><th class="px-4 py-2"></th></tr>
           </thead>
           <tbody>
             <tr v-for="a in shownAssignments" :key="a.id" class="border-t border-slate-100">
@@ -213,6 +215,7 @@ const input = 'border border-slate-200 rounded-lg px-3 py-2 text-sm w-full'
               <td data-label="Điểm" class="px-4 py-2">{{ a.site_name }}</td>
               <td data-label="Từ ngày" class="px-4 py-2">{{ fmtDate(a.date_from) }}</td>
               <td data-label="Đến ngày" class="px-4 py-2">{{ a.date_to ? fmtDate(a.date_to) : 'Không thời hạn' }}</td>
+              <td data-label="Giờ làm" class="px-4 py-2 whitespace-nowrap">{{ a.start_time ? `${a.start_time} – ${a.end_time}` : 'Giờ hành chính' }}</td>
               <td data-label="" class="px-4 py-2 text-right"><button type="button" class="text-rose-600 hover:underline" @click="removeAssign(a)">Xoá</button></td>
             </tr>
           </tbody>
@@ -276,7 +279,11 @@ const input = 'border border-slate-200 rounded-lg px-3 py-2 text-sm w-full'
         <label class="block text-xs font-semibold text-slate-600">Từ ngày *<input v-model="asgForm.date_from" name="date_from" type="date" :class="input" /></label>
         <label class="block text-xs font-semibold text-slate-600">Đến ngày<input v-model="asgForm.date_to" name="date_to" type="date" :class="input" /></label>
       </div>
-      <p class="text-[11px] text-slate-500">Để trống "Đến ngày" nếu phân công không thời hạn.</p>
+      <div class="grid grid-cols-2 gap-3">
+        <label class="block text-xs font-semibold text-slate-600">Giờ vào điểm<input v-model="asgForm.start_time" name="start_time" type="time" :class="input" /></label>
+        <label class="block text-xs font-semibold text-slate-600">Giờ ra khỏi điểm<input v-model="asgForm.end_time" name="end_time" type="time" :class="input" /></label>
+      </div>
+      <p class="text-[11px] text-slate-500">Để trống "Đến ngày" nếu phân công không thời hạn. Để trống giờ thì tính theo giờ hành chính 08:00–17:00. Chấm vào sau giờ vào là đi muộn, chấm ra sau giờ ra là tăng ca.</p>
     </FormModal>
   </div>
 </template>
