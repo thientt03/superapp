@@ -61,27 +61,27 @@ onMounted(load)
         <span class="bg-cyan-50 text-cyan-700 px-2.5 py-0.5 rounded-full text-xs font-bold">{{ items.length }} SKU</span>
       </div>
       <div class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="rtable w-full text-left text-xs">
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
-              <th class="px-6 py-3">Mã SKU</th><th class="px-6 py-3">Tên Vật Tư / Sản Phẩm</th><th class="px-6 py-3">Kho Lưu Trữ</th><th class="px-6 py-3">Tồn Thực Tế</th>
-              <th class="px-6 py-3">Ngưỡng An Toàn</th><th class="px-6 py-3">Đơn Giá Nhập</th><th class="px-6 py-3">Trạng Thái</th><th class="px-6 py-3 text-right">Thao Tác</th>
+              <th class="px-3 2xl:px-4 py-3">Mã SKU</th><th class="px-3 2xl:px-4 py-3">Tên Vật Tư / Sản Phẩm</th><th class="px-3 2xl:px-4 py-3">Kho Lưu Trữ</th><th class="px-3 2xl:px-4 py-3">Tồn Thực Tế</th>
+              <th class="px-3 2xl:px-4 py-3">Ngưỡng An Toàn</th><th class="px-3 2xl:px-4 py-3">Đơn Giá Nhập</th><th class="px-3 2xl:px-4 py-3">Trạng Thái</th><th class="px-3 2xl:px-4 py-3 text-right">Thao Tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
-            <tr v-if="!items.length"><td colspan="8" class="px-6 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
+            <tr v-if="!items.length"><td colspan="8" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
             <tr v-for="i in items" :key="i.id" class="hover:bg-slate-50" :class="i.qty < i.min_qty ? 'bg-rose-50 text-rose-700' : ''">
-              <td class="px-6 py-3.5 font-bold text-cyan-700">{{ i.code }}</td>
-              <td class="px-6 py-3.5 font-bold">{{ i.name }}</td>
-              <td class="px-6 py-3.5">{{ i.warehouse }}</td>
-              <td class="px-6 py-3.5 font-bold">{{ i.qty }} {{ i.unit }}</td>
-              <td class="px-6 py-3.5">{{ i.min_qty }} {{ i.unit }}</td>
-              <td class="px-6 py-3.5">{{ vnd(i.cost) }}</td>
-              <td class="px-6 py-3.5">
+              <td data-label="Mã SKU" class="px-3 2xl:px-4 py-3.5 font-bold text-cyan-700">{{ i.code }}</td>
+              <td data-label="Tên Vật Tư / Sản Phẩm" class="px-3 2xl:px-4 py-3.5 font-bold">{{ i.name }}</td>
+              <td data-label="Kho Lưu Trữ" class="px-3 2xl:px-4 py-3.5">{{ i.warehouse }}</td>
+              <td data-label="Tồn Thực Tế" class="px-3 2xl:px-4 py-3.5 font-bold">{{ i.qty }} {{ i.unit }}</td>
+              <td data-label="Ngưỡng An Toàn" class="px-3 2xl:px-4 py-3.5">{{ i.min_qty }} {{ i.unit }}</td>
+              <td data-label="Đơn Giá Nhập" class="px-3 2xl:px-4 py-3.5">{{ vnd(i.cost) }}</td>
+              <td data-label="Trạng Thái" class="px-3 2xl:px-4 py-3.5">
                 <span v-if="i.qty < i.min_qty" class="status text-rose-700">Sắp Hết Tồn Kho</span>
                 <span v-else class="status text-emerald-700">Tồn Kho Dồi Dào</span>
               </td>
-              <td class="px-6 py-3.5 text-right">
+              <td data-label="" class="px-3 2xl:px-4 py-3.5 text-right">
                 <button v-if="i.qty < i.min_qty" type="button" class="act bg-rose-100 hover:bg-rose-200 text-rose-800" title="Lập PR Mua" @click="makePr(i)"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i><span class="sr-only">Lập PR Mua</span></button>
                 <button v-else type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Vị Trí Kho" @click="toast(`${i.name}: ${i.warehouse}`)"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="sr-only">Vị Trí Kho</span></button>
               </td>

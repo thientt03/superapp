@@ -6,6 +6,8 @@ import 'ai_chat_sheet.dart';
 import 'api.dart';
 import 'app_meta.dart';
 import 'approvals_screen.dart';
+import 'attendance_capture.dart';
+import 'attendance_history_screen.dart';
 import 'greeting.dart';
 import 'models.dart';
 import 'settings_screen.dart';
@@ -22,7 +24,13 @@ const _slate600 = Color(0xFF475569);
 class DashboardScreen extends StatefulWidget {
   final ApiClient api;
   final VoidCallback onLogout;
-  const DashboardScreen({super.key, required this.api, required this.onLogout});
+  final CaptureProof capture;
+  const DashboardScreen({
+    super.key,
+    required this.api,
+    required this.onLogout,
+    this.capture = captureProof,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -84,34 +92,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _toast(String msg) => showToast(context, msg);
 
-  Future<void> _checkIn() async {
-    if (_checkingIn || _data == null || _data!.attendance.checkedInAt != null) {
-      return;
-    }
+  Future<void> _check() async {
+    final a = _data?.attendance;
+    if (_checkingIn || a == null || a.checkedOutAt != null) return;
+    final kind = a.checkedInAt == null ? 'in' : 'out';
     setState(() => _checkingIn = true);
     try {
-      final a = await widget.api.checkIn();
+      final proof = await widget.capture();
+      if (proof == null) {
+        if (mounted) setState(() => _checkingIn = false);
+        return;
+      }
+      final d = await widget.api.checkAttendance(kind, proof);
       if (!mounted) return;
-      setState(() {
-        _checkingIn = false;
-        _data = Dashboard(
-          user: _data!.user,
-          attendance: a,
-          eventsToday: _data!.eventsToday,
-          pinnedApps: _data!.pinnedApps,
-          unreadCount: _data!.unreadCount,
-          myTask: _data!.myTask,
-          pendingApprovalCount: _data!.pendingApprovalCount,
-        );
-      });
-      _toast('Chấm công thành công lúc ${a.checkedInAt}');
+      final log = kind == 'in' ? d.checkIn! : d.checkOut!;
+      _toast(
+        '${kind == 'in' ? 'Chấm vào' : 'Chấm ra'} lúc ${log.at} tại ${log.siteName}',
+      );
+      await _load(silent: true);
+      if (mounted) setState(() => _checkingIn = false);
+    } on CaptureException catch (e) {
+      if (!mounted) return;
+      setState(() => _checkingIn = false);
+      _toast(e.message);
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.status == 401) return;
       setState(() => _checkingIn = false);
-      if (e.status == 409) {
-        _toast(e.detail);
-        _load(silent: true);
+      if (e.status == 409 || e.status == 422) {
+        _toast(e.detail.isEmpty ? 'Dữ liệu chấm công không hợp lệ' : e.detail);
+        if (e.status == 409) _load(silent: true);
       } else {
         _toast('Không thể kết nối máy chủ');
       }
@@ -522,10 +532,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   );
 
   Widget _attendanceCard(Attendance a) {
-    final done = a.checkedInAt != null;
-    final sub = done
-        ? 'Ca ${a.shiftStart} · vào lúc ${a.checkedInAt}'
-        : 'Ca ${a.shiftStart} · chưa vào';
+    final done = a.checkedOutAt != null;
+    final sub = [
+      'Ca ${a.shiftStart}-${a.shiftEnd}',
+      a.checkedInAt == null ? 'chưa vào' : 'vào ${a.checkedInAt}',
+      if (a.checkedOutAt != null) 'ra ${a.checkedOutAt}',
+    ].join(' · ');
     return _card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -553,12 +565,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               color: _slate400,
             ),
           ),
+          Text(
+            a.sitesToday.isEmpty
+                ? 'Hôm nay chưa được phân công điểm'
+                : 'Điểm: ${a.sitesToday.join(', ')}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: _slate400),
+          ),
           const Spacer(),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: (done || _checkingIn) ? null : _checkIn,
+              onPressed: (done || _checkingIn) ? null : _check,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primary,
                 foregroundColor: Colors.white,
@@ -585,8 +605,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         color: Colors.white,
                       ),
                     )
-                  : const Icon(Icons.login, size: 14),
-              label: Text(done ? 'Đã chấm vào' : 'Chấm vào'),
+                  : Icon(
+                      a.checkedInAt == null ? Icons.photo_camera : Icons.logout,
+                      size: 14,
+                    ),
+              label: Text(
+                done
+                    ? 'Đã chấm ra'
+                    : (a.checkedInAt == null ? 'Chấm vào' : 'Chấm ra'),
+              ),
             ),
           ),
         ],
@@ -757,6 +784,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       () => switch (a.id) {
         'cong-viec' => _openTasks(),
         'phe-duyet' => _push(ApprovalsScreen(api: widget.api)),
+        'cham-cong' => _push(AttendanceHistoryScreen(api: widget.api)),
         'cai-dat' => _push(SettingsScreen(api: widget.api)),
         _ => _toast('Mở ứng dụng: ${a.name}'),
       },

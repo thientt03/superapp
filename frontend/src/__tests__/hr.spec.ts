@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { employeeRepo, formulaRepo, lateMinutes, leaveDays, leaveRepo, netSalary, otHours, overtimeRepo, payrollRepo } from '../data'
 import { toasts } from '../toast'
 import HrLeavesView from '../views/hr/HrLeavesView.vue'
@@ -7,13 +7,16 @@ import HrPayrollView from '../views/hr/HrPayrollView.vue'
 import HrShiftsView from '../views/hr/HrShiftsView.vue'
 import HrTimekeepingView from '../views/hr/HrTimekeepingView.vue'
 import HrEmployeesView from '../views/hr/HrEmployeesView.vue'
-import { testRouter } from './helpers'
+import HrWorkSitesView from '../views/hr/HrWorkSitesView.vue'
+import { setToken } from '../auth'
+import { calls, emp, mockFetch, res, testRouter } from './helpers'
 
 beforeEach(() => {
   toasts.value = []
 })
 afterEach(() => {
   document.body.innerHTML = ''
+  vi.unstubAllGlobals()
 })
 
 const mountView = async (c: Parameters<typeof mount>[0], start = '/') => mount(c, { attachTo: document.body, global: { plugins: [await testRouter(start)] } })
@@ -132,12 +135,200 @@ describe('bảng lương', () => {
 })
 
 describe('chấm công, tăng ca, nhân viên', () => {
-  it('chấm công: Đi Muộn 15p cho 08:15:02, Đúng Giờ cho 07:52:14', async () => {
+  it('chấm công: tải bảng từ API, hiện đi muộn/tăng ca, xem ảnh', async () => {
+    setToken('t')
+    const log = (id: number, at: string) => ({ id, at, site_name: 'Công trình A', distance_m: 35 })
+    const fn = mockFetch((u) => {
+      if (u.includes('/api/attendance/photos/')) return { ok: true, status: 200, blob: async () => new Blob(['x']) }
+      if (u.includes('/api/attendance/explanations')) return res(200, [])
+      return res(200, [
+        { date: '2026-11-02', employee: emp('u2', 'Trần Thị Hoa'), check_in: log(1, '08:15'), check_out: log(2, '18:30'), late_minutes: 15, overtime_minutes: 90 },
+        { date: '2026-11-02', employee: emp('u3', 'Lê Văn Tùng'), check_in: log(3, '07:52'), check_out: null, late_minutes: 0, overtime_minutes: 0 },
+      ])
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     const w = await mountView(HrTimekeepingView)
     await flushPromises()
-    expect(w.text()).toContain('Đi Muộn 15p')
-    expect(w.text()).toContain('Đúng Giờ')
-    expect(w.text()).toContain('Chưa check-out')
+    expect(calls(fn, 'GET', '/api/attendance?date_from=')).toHaveLength(1)
+    expect(w.text()).toContain('Đi muộn 15p')
+    expect(w.text()).toContain('Tăng ca 1.5h')
+    expect(w.text()).toContain('Đúng giờ')
+    expect(w.text()).toContain('Chưa chấm ra')
+    expect(w.text()).toContain('Công trình A · cách 35 m')
+    await w.find('[aria-label="Xem ảnh lúc 08:15"]').trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/attendance/photos/1')).toHaveLength(1)
+    expect(w.find('img[alt="Ảnh chấm công"]').attributes('src')).toBe('blob:x')
+    w.unmount()
+  })
+
+  it('giải trình công: xem ảnh bằng chứng, duyệt, từ chối cần lý do, nhãn Giải trình trong bảng', async () => {
+    setToken('t')
+    const x = {
+      id: 5, employee: emp('u2', 'Trần Thị Hoa'), work_date: '2026-11-01', kind: 'both', check_in: '08:10', check_out: '17:20',
+      location: 'field', site_id: 1, site_name: 'Công trình A', reason: 'Điện thoại hỏng', photo_count: 2, status: 'pending',
+      review_note: null, reviewer_name: null, reviewed_at: null, created_at: '2026-11-02T09:00:00+07:00',
+    }
+    const explained = { id: 9, at: '08:10', site_name: 'Công trình A', distance_m: null, explained: true }
+    const fn = mockFetch((u, i) => {
+      if (u.includes('/photos/')) return { ok: true, status: 200, blob: async () => new Blob(['x']) }
+      if (i.method === 'POST') return res(200, { ...x, status: u.endsWith('/approve') ? 'approved' : 'rejected' })
+      if (u.includes('/api/attendance/explanations')) return res(200, [x])
+      return res(200, [{ date: '2026-11-01', employee: emp('u2', 'Trần Thị Hoa'), check_in: explained, check_out: null, late_minutes: 10, overtime_minutes: 0 }])
+    })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+    const ok = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const w = await mountView(HrTimekeepingView)
+    await flushPromises()
+    expect(w.text()).toContain('Điện thoại hỏng')
+    expect(w.text()).toContain('Vào 08:10 · Ra 17:20')
+    expect(w.text()).toContain('Ngoài công ty · Công trình A')
+    expect(w.text()).toContain('Giải trình') // nhãn trong bảng chấm công
+    expect(w.find('[aria-label="Xem ảnh lúc 08:10"]').exists()).toBe(false) // lượt giải trình không có ảnh selfie
+
+    await w.find('[aria-label="Xem ảnh bằng chứng 2"]').trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/attendance/explanations/5/photos/1')).toHaveLength(1)
+    expect(w.find('img[alt="Ảnh bằng chứng"]').exists()).toBe(true)
+
+    await w.findAll('button').find((b) => b.text() === 'Duyệt')!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'POST', '/api/attendance/explanations/5/approve')).toHaveLength(1)
+
+    await w.findAll('button').find((b) => b.text() === 'Từ chối')!.trigger('click')
+    await flushPromises()
+    await submit()
+    expect(calls(fn, 'POST', '/api/attendance/explanations/5/reject')).toHaveLength(0) // thiếu lý do
+    await setVal('textarea[name="note"]', 'Ảnh mờ')
+    await submit()
+    expect(JSON.parse(String(calls(fn, 'POST', '/api/attendance/explanations/5/reject')[0]?.[1]?.body))).toEqual({ note: 'Ảnh mờ' })
+    ok.mockRestore()
+    w.unmount()
+  })
+
+  it('giải trình trên web: nhân viên thường (403) chỉ thấy của mình, gửi tại công ty không cần ảnh, ngoài công ty bắt buộc ảnh', async () => {
+    setToken('t')
+    const p2 = (n: number) => String(n).padStart(2, '0')
+    const d = new Date(Date.now() - 86400000)
+    const yesterday = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+    const mine = {
+      id: 3, employee: emp('u2', 'Trần Thị Hoa'), work_date: yesterday, kind: 'in', check_in: '08:30', check_out: null,
+      location: 'office', site_id: null, site_name: null, reason: 'Quên chấm sáng', photo_count: 0, status: 'pending',
+      review_note: null, reviewer_name: null, reviewed_at: null, created_at: '2026-11-02T09:00:00+07:00',
+    }
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'POST') return res(201, mine)
+      if (u.includes('/api/attendance/explanations')) return res(200, [mine])
+      if (u.includes('/api/site-assignments')) return res(200, [])
+      if (u.includes('/api/attendance?')) return res(403, { detail: 'Chỉ quản trị viên được thực hiện thao tác này' })
+      return res(200, [])
+    })
+    const w = await mountView(HrTimekeepingView)
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/attendance/explanations?status=pending&mine=true')).toHaveLength(1)
+    expect(w.text()).toContain('Quên chấm sáng')
+    expect(w.text()).toContain('Tại công ty')
+    expect(w.findAll('button').some((b) => b.text() === 'Duyệt')).toBe(false)
+    expect(w.text()).not.toContain('Không có lượt chấm công nào') // bảng admin bị ẩn
+
+    await w.findAll('button').find((b) => b.text().includes('Gửi giải trình'))!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/site-assignments?mine=true')).toHaveLength(1)
+    await setVal('input[name="work_date"]', yesterday)
+    await setVal('select[name="kind"]', 'in')
+    await setVal('textarea[name="reason"]', 'Quên chấm công buổi sáng')
+    expect(document.body.querySelector('input[name="photos"]')).toBeNull() // tại công ty: ẩn ảnh
+    await setVal('select[name="location"]', 'field')
+    expect(document.body.querySelector('input[name="photos"]')).not.toBeNull()
+    await submit()
+    expect(calls(fn, 'POST', '/api/attendance/explanations')).toHaveLength(0) // ngoài công ty chưa có ảnh
+    await setVal('select[name="location"]', 'office')
+    await submit()
+    expect(JSON.parse(String(calls(fn, 'POST', '/api/attendance/explanations')[0]?.[1]?.body))).toEqual({
+      work_date: yesterday, kind: 'in', check_in: '08:00', location: 'office', reason: 'Quên chấm công buổi sáng', photos: [],
+    })
+    w.unmount()
+  })
+
+  it('điện thoại chấm công: hiện máy đã gắn và gỡ gắn', async () => {
+    setToken('t')
+    const dev = { employee: emp('u2', 'Trần Thị Hoa'), device_name: 'ios 18.1', bound_at: '2026-12-23T08:00:00+07:00' }
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'DELETE') return res(204, null)
+      if (u.includes('/api/employee-devices')) return res(200, [dev])
+      return res(200, [])
+    })
+    const ok = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const w = await mountView(HrWorkSitesView)
+    await flushPromises()
+    expect(w.text()).toContain('Trần Thị Hoa')
+    expect(w.text()).toContain('ios 18.1')
+    await w.findAll('button').find((b) => b.text() === 'Gỡ gắn')!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'DELETE', '/api/employee-devices/u2')).toHaveLength(1)
+    ok.mockRestore()
+    w.unmount()
+  })
+
+  it('điểm chấm công: xoá sau khi xác nhận', async () => {
+    setToken('t')
+    const site = { id: 7, name: 'Điểm tạm', address: null, lat: 11, lng: 106, radius_m: 200, active: true }
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'DELETE') return res(204, null)
+      if (u.includes('/api/work-sites')) return res(200, [site])
+      if (u.includes('/api/site-assignments')) return res(200, [])
+      if (u.includes('/api/employee-devices')) return res(200, [])
+      return res(200, [])
+    })
+    const ok = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const w = await mountView(HrWorkSitesView)
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Xoá')!.trigger('click')
+    await flushPromises()
+    expect(ok).toHaveBeenCalled()
+    expect(calls(fn, 'DELETE', '/api/work-sites/7')).toHaveLength(1)
+    ok.mockRestore()
+    w.unmount()
+  })
+
+  it('điểm chấm công: dán link Google Maps rút gọn tự điền toạ độ + tên, lưu điểm và phân công KTV', async () => {
+    setToken('t')
+    const site = { id: 1, name: 'Công trình A', address: null, map_url: 'https://maps.app.goo.gl/old', lat: 10.7769, lng: 106.7009, radius_m: 200, active: true }
+    const fn = mockFetch((u, i) => {
+      if (i.method === 'POST') return res(201, {})
+      if (u.includes('/api/maps/resolve')) return res(200, { url: 'https://www.google.com/maps/place/Nh%C3%A0+m%C3%A1y+B/@11,106,17z/data=!3d11.05!4d106.66' })
+      if (u.includes('/api/work-sites')) return res(200, [site])
+      if (u.includes('/api/site-assignments')) return res(200, [])
+      if (u.includes('/api/employee-devices')) return res(200, [])
+      return res(200, [emp('u2', 'Trần Thị Hoa')])
+    })
+    const w = await mountView(HrWorkSitesView)
+    await flushPromises()
+    expect(w.text()).toContain('Công trình A')
+    await w.findAll('button').find((b) => b.text() === 'Sửa')!.trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector<HTMLInputElement>('input[name="map_link"]')!.value).toBe('https://maps.app.goo.gl/old')
+    expect(document.body.querySelector('input[name="address"]')).not.toBeNull()
+    document.body.querySelectorAll<HTMLButtonElement>('button').forEach((b) => { if (b.textContent?.trim() === 'Hủy') b.click() })
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text().includes('Thêm Điểm'))!.trigger('click')
+    const link = document.body.querySelector<HTMLInputElement>('input[name="map_link"]')!
+    const ev = new Event('paste', { cancelable: true }) as Event & { clipboardData: unknown }
+    ev.clipboardData = { getData: () => 'https://maps.app.goo.gl/abc' }
+    link.dispatchEvent(ev)
+    await flushPromises()
+    expect(calls(fn, 'GET', '/api/maps/resolve')).toHaveLength(1)
+    await submit()
+    const posted = JSON.parse(String(calls(fn, 'POST', '/api/work-sites')[0]?.[1]?.body))
+    expect(posted).toMatchObject({ name: 'Nhà máy B', map_url: 'https://maps.app.goo.gl/abc', lat: 11.05, lng: 106.66, radius_m: 200 })
+
+    await w.findAll('button').find((b) => b.text().includes('Phân Công KTV'))!.trigger('click')
+    await flushPromises()
+    await setVal('select[name="employee_id"]', 'u2')
+    await setVal('select[name="site_id"]', '1')
+    await submit()
+    const a = JSON.parse(String(calls(fn, 'POST', '/api/site-assignments')[0]?.[1]?.body))
+    expect(a).toMatchObject({ employee_id: 'u2', site_id: 1, date_to: null })
     w.unmount()
   })
 

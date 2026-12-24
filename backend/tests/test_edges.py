@@ -12,13 +12,11 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def reset():
-    store._checked_in = None
     auth._tokens.clear()
     auth._fails.clear()
     token = auth.login("demo", "demo123")
     client.headers["Authorization"] = "Bearer " + token
     yield
-    store._checked_in = None
     auth._tokens.clear()
     auth._fails.clear()
 

@@ -225,26 +225,28 @@ onUnmounted(() => clearTimeout(debounce))
         </article>
       </div>
       <div v-else class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="rtable w-full text-left text-xs">
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
-              <th class="px-4 py-3 whitespace-nowrap">Mã</th>
-              <th v-for="(c, i) in config.columns" :key="c.key + i" class="px-4 py-3 whitespace-nowrap">{{ c.label }}</th>
-              <th class="px-4 py-3 text-right whitespace-nowrap bg-slate-50 sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">Thao tác</th>
+              <th class="px-2.5 2xl:px-4 py-3">Mã</th>
+              <th v-for="(c, i) in config.columns" :key="c.key + i" class="px-2.5 2xl:px-4 py-3">{{ c.label }}</th>
+              <th class="px-2.5 2xl:px-4 py-3 text-right bg-slate-50 md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
-            <tr v-if="!rows.length"><td :colspan="config.columns.length + 2" class="px-6 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
+            <tr v-if="!rows.length"><td :colspan="config.columns.length + 2" class="px-2.5 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
             <tr v-for="r in rows" :key="r.id" class="group hover:bg-slate-50" :class="config.rowClass?.(r)">
-              <td class="px-4 py-3.5 font-bold text-brand-600 whitespace-nowrap">{{ r.code }}</td>
-              <td v-for="(c, i) in config.columns" :key="c.key + i" class="px-4 py-3.5" :class="c.format ? 'whitespace-nowrap' : 'min-w-[8rem]'">
+              <td data-label="Mã" class="px-2.5 2xl:px-4 py-3.5 font-bold text-brand-600">{{ r.code }}</td>
+              <td v-for="(c, i) in config.columns" :key="c.key + i" :data-label="c.label" class="px-2.5 2xl:px-4 py-3.5" :class="c.format ? 'whitespace-nowrap' : 'md:min-w-[8rem]'">
                 <span v-if="c.format === 'badge'" class="status" :class="c.badge?.[String(rawOf(r, c))]?.cls ?? 'bg-slate-100 text-slate-700'">{{ cell(r, c) }}</span>
                 <template v-else>{{ cell(r, c) }}</template>
               </td>
-              <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1 sticky right-0 shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]" :class="config.rowClass?.(r) || 'bg-white group-hover:bg-slate-50'">
+              <td data-label="" class="px-2.5 2xl:px-4 py-3.5 md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]" :class="config.rowClass?.(r) || 'bg-white group-hover:bg-slate-50'">
+                <div class="flex justify-end gap-1.5 whitespace-nowrap">
                 <slot name="actions" :row="r" :reload="load" />
                 <button type="button" :aria-label="`Sửa ${r.code}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
                 <button type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
+                </div>
               </td>
             </tr>
           </tbody>

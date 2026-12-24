@@ -199,33 +199,35 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
         <button type="button" class="py-2 px-4 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold" @click="load()">Thử lại</button>
       </div>
       <div v-else class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
-          <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
+        <table class="rtable w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100 whitespace-nowrap">
             <tr>
-              <th class="px-6 py-3">Mã Phiếu</th>
-              <th class="px-6 py-3">Người Đề Xuất</th>
-              <th class="px-6 py-3">Loại Yêu Cầu</th>
-              <th class="px-6 py-3">Tiêu Đề / Nội Dung</th>
-              <th class="px-6 py-3">Giá Trị / Thông Số</th>
-              <th class="px-6 py-3">Ngày Trình Duyệt</th>
-              <th class="px-6 py-3">Trạng Thái</th>
-              <th class="px-6 py-3 text-right">Thao Tác</th>
+              <th class="px-3 2xl:px-4 py-3">Mã Phiếu</th>
+              <th class="px-3 2xl:px-4 py-3">Người Gửi</th>
+              <th class="px-3 2xl:px-4 py-3">Loại Yêu Cầu</th>
+              <th class="px-3 2xl:px-4 py-3">Tiêu Đề</th>
+              <th class="px-3 2xl:px-4 py-3">Giá Trị</th>
+              <th class="px-3 2xl:px-4 py-3">Ngày Gửi</th>
+              <th class="px-3 2xl:px-4 py-3">Trạng Thái</th>
+              <th class="px-3 2xl:px-4 py-3 text-right">Thao Tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
-            <tr v-if="loading && !items.length"><td colspan="8" class="px-6 py-8 text-center text-brand-600" role="status" aria-label="Đang tải"><i class="fa-solid fa-spinner fa-spin text-xl"></i></td></tr>
-            <tr v-else-if="!shown.length"><td colspan="8" class="px-6 py-8 text-center text-slate-400">Không có phiếu nào</td></tr>
+            <tr v-if="loading && !items.length"><td colspan="8" class="px-3 2xl:px-4 py-8 text-center text-brand-600" role="status" aria-label="Đang tải"><i class="fa-solid fa-spinner fa-spin text-xl"></i></td></tr>
+            <tr v-else-if="!shown.length"><td colspan="8" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có phiếu nào</td></tr>
             <tr v-for="r in shown" :key="r.id" class="hover:bg-slate-50 cursor-pointer" tabindex="0" @click="selected = r" @keydown.enter="selected = r">
-              <td class="px-6 py-3.5 font-bold text-brand-600">{{ refNo(r) }}</td>
-              <td class="px-6 py-3.5 font-bold text-slate-800">{{ r.requester.full_name }}</td>
-              <td class="px-6 py-3.5"><span class="px-2 py-1 bg-blue-50 text-blue-700 rounded-md font-semibold text-[10px]">{{ r.doc_type_name }}</span></td>
-              <td class="px-6 py-3.5 font-bold text-slate-800">{{ r.title }}</td>
-              <td class="px-6 py-3.5 font-bold text-emerald-600">{{ valueText(r) }}</td>
-              <td class="px-6 py-3.5 text-slate-500">{{ dateTime(r.created_at) }}</td>
-              <td class="px-6 py-3.5"><span class="status" :class="STATUS[r.status].cls">{{ STATUS[r.status].label }}</span></td>
-              <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5" @click.stop>
+              <td data-label="Mã Phiếu" class="px-3 2xl:px-4 py-3.5 font-bold text-brand-600 whitespace-nowrap">{{ refNo(r) }}</td>
+              <td data-label="Người Gửi" class="px-3 2xl:px-4 py-3.5 font-bold text-slate-800">{{ r.requester.full_name }}</td>
+              <td data-label="Loại Yêu Cầu" class="px-3 2xl:px-4 py-3.5 text-slate-600">{{ r.doc_type_name }}</td>
+              <td data-label="Tiêu Đề" class="px-3 2xl:px-4 py-3.5 font-bold text-slate-800">{{ r.title }}</td>
+              <td data-label="Giá Trị" class="px-3 2xl:px-4 py-3.5 font-bold text-emerald-600">{{ valueText(r) }}</td>
+              <td data-label="Ngày Gửi" class="px-3 2xl:px-4 py-3.5 text-slate-500 whitespace-nowrap">{{ dateTime(r.created_at) }}</td>
+              <td data-label="Trạng Thái" class="px-3 2xl:px-4 py-3.5 font-semibold whitespace-nowrap" :class="STATUS[r.status].text">{{ STATUS[r.status].label }}</td>
+              <td data-label="" class="px-3 2xl:px-4 py-3.5" @click.stop>
+                <div class="flex justify-end gap-2">
                 <ApprovalDecision :req="r" @done="onDone" />
                 <button v-if="r.can_cancel" type="button" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Hủy" @click="cancel(r)"><i class="fa-solid fa-ban" aria-hidden="true"></i><span class="sr-only">Hủy</span></button>
+                </div>
               </td>
             </tr>
           </tbody>

@@ -2,39 +2,58 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 
+OverlayEntry? _current;
+
+// Toast nổi ở đầu màn hình (dưới tai thỏ/thanh trạng thái), không phụ thuộc bottom nav hay bàn phím.
 void showToast(BuildContext context, String msg) {
-  final m = ScaffoldMessenger.of(context);
-  m.hideCurrentSnackBar();
-  m.showSnackBar(
-    SnackBar(
-      content: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.check_circle, color: Color(0xFF4ADE80), size: 16),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              msg,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return;
+  _current?.remove();
+  final top = MediaQuery.of(context).padding.top + 12;
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => Positioned(
+      top: top,
+      left: 40,
+      right: 40,
+      child: IgnorePointer(
+        child: Material(
+          color: const Color(0xFF1E293B),
+          shape: const StadiumBorder(),
+          elevation: 6,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.check_circle,
+                  color: Color(0xFF4ADE80),
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    msg,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-      backgroundColor: const Color(0xFF1E293B),
-      behavior: SnackBarBehavior.floating,
-      shape: const StadiumBorder(),
-      duration: const Duration(milliseconds: 2500),
-      // đẩy toast lên phía trên màn hình
-      margin: EdgeInsets.only(
-        bottom:
-            MediaQuery.of(context).size.height -
-            MediaQuery.of(context).padding.top -
-            90,
-        left: 40,
-        right: 40,
+        ),
       ),
     ),
   );
+  _current = entry;
+  overlay.insert(entry);
+  Future.delayed(const Duration(milliseconds: 2500), () {
+    if (_current == entry) {
+      entry.remove();
+      _current = null;
+    }
+  });
 }
 
 // 401 đã được ApiClient xử lý (đưa về đăng nhập) nên bỏ qua im lặng.

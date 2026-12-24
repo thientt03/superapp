@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:superapp/api.dart';
+import 'package:superapp/attendance_capture.dart';
 import 'package:superapp/dashboard_screen.dart';
 
 const _ids = {
@@ -43,13 +44,39 @@ Map<String, dynamic> _task(int id, {bool canEdit = false}) => {
   'updated_at': '2026-10-27T08:00:00+07:00',
 };
 
+Map<String, dynamic> _att({String? inAt, String? outAt}) => {
+  'shift_start': '08:00',
+  'shift_end': '17:00',
+  'checked_in_at': inAt,
+  'checked_out_at': outAt,
+  'sites_today': ['Công trình A'],
+};
+
+Map<String, dynamic> _log(int id, String at) => {
+  'id': id,
+  'at': at,
+  'site_name': 'Công trình A',
+  'distance_m': 12,
+};
+
+const _proof = {
+  'lat': 10.0,
+  'lng': 106.0,
+  'accuracy_m': 5.0,
+  'is_mocked': false,
+  'photo': '/9j/',
+  'device': 'test',
+  'device_id': 'phone-aaaaaaaaaaaaaaaa',
+};
+
 Map<String, dynamic> _dash({
   bool events = true,
   bool myTask = false,
   int pending = 0,
+  Map<String, dynamic>? attendance,
 }) => {
   'user': {'id': 'u1', 'full_name': 'Nguyễn Văn A', 'avatar_url': null},
-  'attendance': {'shift_start': '08:30', 'checked_in_at': null},
+  'attendance': attendance ?? _att(),
   'events_today': events
       ? [
           {
@@ -74,6 +101,7 @@ Future<ApiClient> _pump(
   MockClientHandler h, {
   VoidCallback? onLogout,
   VoidCallback? onUnauthorized,
+  CaptureProof? capture,
 }) async {
   await t.binding.setSurfaceSize(const Size(400, 900));
   addTearDown(() => t.binding.setSurfaceSize(null));
@@ -82,7 +110,11 @@ Future<ApiClient> _pump(
     ..onUnauthorized = onUnauthorized;
   await t.pumpWidget(
     MaterialApp(
-      home: DashboardScreen(api: api, onLogout: onLogout ?? () {}),
+      home: DashboardScreen(
+        api: api,
+        onLogout: onLogout ?? () {},
+        capture: capture ?? () async => _proof,
+      ),
     ),
   );
   await t.pump();
@@ -144,33 +176,116 @@ void main() {
     expect(find.text('Cấu hình phê duyệt'), findsOneWidget);
   });
 
-  testWidgets('bấm Chấm vào chuyển thành Đã chấm vào', (t) async {
-    await _pump(
-      t,
-      (r) async => r.method == 'POST'
-          ? _json({'shift_start': '08:30', 'checked_in_at': '14:47'})
-          : _json(_dash()),
-    );
+  testWidgets('Chấm vào gửi ảnh + GPS rồi chuyển thành Chấm ra', (t) async {
+    Map<String, dynamic>? sent;
+    var checkedIn = false;
+    await _pump(t, (r) async {
+      if (r.method == 'POST' && r.url.path == '/api/attendance/check-in') {
+        sent = jsonDecode(r.body) as Map<String, dynamic>;
+        checkedIn = true;
+        return _json({
+          'date': '2026-01-10',
+          'employee': {'id': 'u1', 'full_name': 'A', 'avatar_url': null},
+          'check_in': _log(1, '08:05'),
+          'check_out': null,
+          'late_minutes': 5,
+          'overtime_minutes': 0,
+        });
+      }
+      return _json(_dash(attendance: _att(inAt: checkedIn ? '08:05' : null)));
+    });
+    expect(find.text('Điểm: Công trình A'), findsOneWidget);
     await t.tap(find.text('Chấm vào'));
     await t.pump();
     await t.pump();
-    expect(find.text('Đã chấm vào'), findsOneWidget);
-    expect(find.text('Chấm công thành công lúc 14:47'), findsOneWidget);
+    await t.pump();
+    expect(sent?['photo'], '/9j/');
+    expect(sent?['lat'], 10.0);
+    expect(find.text('Chấm ra'), findsOneWidget);
+    expect(find.text('Chấm vào lúc 08:05 tại Công trình A'), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('409 hiện SnackBar detail', (t) async {
+  testWidgets('đã chấm ra thì nút bị khoá', (t) async {
     await _pump(
       t,
-      (r) async => r.method == 'POST'
-          ? _json({'detail': 'Bạn đã chấm vào hôm nay'}, 409)
-          : _json(_dash()),
+      (_) async => _json(
+        _dash(
+          attendance: _att(inAt: '08:00', outAt: '17:30'),
+        ),
+      ),
+    );
+    expect(find.text('Đã chấm ra'), findsOneWidget);
+    expect(find.textContaining('ra 17:30'), findsOneWidget);
+  });
+
+  testWidgets('huỷ chụp ảnh thì không gửi gì', (t) async {
+    var posted = false;
+    await _pump(t, (r) async {
+      if (r.method == 'POST') posted = true;
+      return _json(_dash());
+    }, capture: () async => null);
+    await t.tap(find.text('Chấm vào'));
+    await t.pump();
+    await t.pump();
+    expect(posted, isFalse);
+    expect(find.text('Chấm vào'), findsOneWidget);
+  });
+
+  testWidgets('lỗi quyền vị trí hiện thông báo', (t) async {
+    await _pump(
+      t,
+      (_) async => _json(_dash()),
+      capture: () async =>
+          throw CaptureException('Hãy bật định vị (GPS) để chấm công'),
     );
     await t.tap(find.text('Chấm vào'));
     await t.pump();
     await t.pump();
-    expect(find.text('Bạn đã chấm vào hôm nay'), findsOneWidget);
+    expect(find.text('Hãy bật định vị (GPS) để chấm công'), findsOneWidget);
     await t.pump(const Duration(seconds: 3));
+  });
+
+  for (final status in [409, 422]) {
+    testWidgets('$status hiện detail của server', (t) async {
+      await _pump(
+        t,
+        (r) async => r.method == 'POST'
+            ? _json({'detail': 'Bạn đang cách Công trình A 350 m'}, status)
+            : _json(_dash()),
+      );
+      await t.tap(find.text('Chấm vào'));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Bạn đang cách Công trình A 350 m'), findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+    });
+  }
+
+  testWidgets('bấm Chấm công mở lịch sử tháng', (t) async {
+    final paths = <String>[];
+    await _pump(t, (r) async {
+      paths.add(r.url.toString());
+      return r.url.path == '/api/attendance/me'
+          ? _json([
+              {
+                'date': '2026-01-10',
+                'employee': {'id': 'u1', 'full_name': 'A', 'avatar_url': null},
+                'check_in': _log(1, '08:20'),
+                'check_out': _log(2, '18:30'),
+                'late_minutes': 20,
+                'overtime_minutes': 90,
+              },
+            ])
+          : _json(_dash());
+    });
+    await t.tap(find.text('Chấm công').last);
+    await t.pumpAndSettle();
+    expect(paths.any((p) => p.contains('/api/attendance/me?month=')), isTrue);
+    expect(find.text('Lịch sử chấm công'), findsOneWidget);
+    expect(find.text('Muộn 20p'), findsOneWidget);
+    expect(find.text('Tăng ca 1.5h'), findsOneWidget);
+    expect(find.text('10/01/2026'), findsOneWidget);
   });
 
   testWidgets('my_task null', (t) async {

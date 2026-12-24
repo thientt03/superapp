@@ -21,9 +21,12 @@ services:
     environment:
       CORS_ORIGINS: http://localhost:5173
       DATABASE_URL: postgresql://superapp:${POSTGRES_PASSWORD}@postgres:5432/superapp
+      PHOTO_DIR: /data/photos
     env_file:
       - path: ./backend/.env
         required: false
+    volumes:
+      - photos:/data/photos
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,3 +54,4 @@ services:
       - backend
 volumes:
   pgdata:
+  photos:

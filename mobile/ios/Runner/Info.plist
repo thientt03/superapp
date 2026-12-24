@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Chụp ảnh làm bằng chứng khi chấm công</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Xác định bạn đang ở điểm được phân công khi chấm công</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Ứng dụng chỉ dùng camera để chụp ảnh chấm công</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

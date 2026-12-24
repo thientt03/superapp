@@ -104,26 +104,26 @@ onMounted(load)
           <RouterLink to="/approvals" class="text-xs text-brand-600 font-semibold hover:underline">Xem tất cả ({{ pendingCount }}) &rarr;</RouterLink>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
+          <table class="rtable w-full text-left text-xs">
             <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
               <tr>
-                <th class="px-6 py-3">Mã phiếu</th>
-                <th class="px-6 py-3">Người đề xuất</th>
-                <th class="px-6 py-3">Loại yêu cầu</th>
-                <th class="px-6 py-3">Giá trị / Lý do</th>
-                <th class="px-6 py-3">Ngày gửi</th>
-                <th class="px-6 py-3 text-right">Thao tác</th>
+                <th class="px-3 2xl:px-4 py-3">Mã phiếu</th>
+                <th class="px-3 2xl:px-4 py-3">Người đề xuất</th>
+                <th class="px-3 2xl:px-4 py-3">Loại yêu cầu</th>
+                <th class="px-3 2xl:px-4 py-3">Giá trị / Lý do</th>
+                <th class="px-3 2xl:px-4 py-3">Ngày gửi</th>
+                <th class="px-3 2xl:px-4 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium">
-              <tr v-if="!pending.length"><td colspan="6" class="px-6 py-8 text-center text-slate-400">Không có yêu cầu chờ duyệt</td></tr>
+              <tr v-if="!pending.length"><td colspan="6" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có yêu cầu chờ duyệt</td></tr>
               <tr v-for="r in pending" :key="r.id" class="hover:bg-slate-50">
-                <td class="px-6 py-3.5 font-bold text-brand-600">{{ refNo(r) }}</td>
-                <td class="px-6 py-3.5">{{ r.requester.full_name }}</td>
-                <td class="px-6 py-3.5"><span class="px-2 py-1 bg-blue-50 text-blue-700 rounded-md">{{ r.doc_type_name }}</span></td>
-                <td class="px-6 py-3.5 font-semibold">{{ valueText(r) || r.title }}</td>
-                <td class="px-6 py-3.5 text-slate-500">{{ date(r.created_at) }}</td>
-                <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-2"><ApprovalDecision :req="r" @done="reload" /></td>
+                <td data-label="Mã phiếu" class="px-3 2xl:px-4 py-3.5 font-bold text-brand-600 whitespace-nowrap">{{ refNo(r) }}</td>
+                <td data-label="Người đề xuất" class="px-3 2xl:px-4 py-3.5">{{ r.requester.full_name }}</td>
+                <td data-label="Loại yêu cầu" class="px-3 2xl:px-4 py-3.5 text-slate-600">{{ r.doc_type_name }}</td>
+                <td data-label="Giá trị / Lý do" class="px-3 2xl:px-4 py-3.5 font-semibold">{{ valueText(r) || r.title }}</td>
+                <td data-label="Ngày gửi" class="px-3 2xl:px-4 py-3.5 text-slate-500">{{ date(r.created_at) }}</td>
+                <td data-label="" class="px-3 2xl:px-4 py-3.5"><div class="flex justify-end gap-2"><ApprovalDecision :req="r" @done="reload" /></div></td>
               </tr>
             </tbody>
           </table>

@@ -72,18 +72,18 @@ const sel = 'bg-slate-50 border border-slate-200 text-slate-700 text-xs font-sem
             <h4 class="font-bold text-slate-800"><i class="fa-solid fa-trophy text-amber-500 mr-2"></i>Bảng Xếp Hạng Đội Ngũ Kinh Doanh (Sales Leaderboard)</h4>
             <span class="text-xs text-slate-400">Tháng 11/2026</span>
           </div>
-          <table class="w-full text-left text-xs">
+          <table class="rtable w-full text-left text-xs">
             <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
-              <tr><th class="px-5 py-3">Hạng</th><th class="px-5 py-3">Nhân Viên Sales</th><th class="px-5 py-3">Số Hợp Đồng</th><th class="px-5 py-3">Doanh Số Chốt</th><th class="px-5 py-3">Tỉ Lệ Đạt KPI</th><th class="px-5 py-3 text-right">Đánh Giá</th></tr>
+              <tr><th class="px-3 2xl:px-4 py-3">Hạng</th><th class="px-3 2xl:px-4 py-3">Nhân Viên Sales</th><th class="px-3 2xl:px-4 py-3">Số Hợp Đồng</th><th class="px-3 2xl:px-4 py-3">Doanh Số Chốt</th><th class="px-3 2xl:px-4 py-3">Tỉ Lệ Đạt KPI</th><th class="px-3 2xl:px-4 py-3 text-right">Đánh Giá</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium">
               <tr v-for="r in stats.leaderboard" :key="r.rank" class="hover:bg-slate-50">
-                <td class="px-5 py-3.5 font-bold">{{ r.rank }}</td>
-                <td class="px-5 py-3.5 font-bold text-slate-800">{{ r.name }}</td>
-                <td class="px-5 py-3.5 font-semibold">{{ r.contracts }} Hợp đồng</td>
-                <td class="px-5 py-3.5 font-bold text-emerald-600">{{ vnd(r.revenue) }}</td>
-                <td class="px-5 py-3.5 font-bold">{{ r.kpi }}%</td>
-                <td class="px-5 py-3.5 text-right"><span class="px-2 py-0.5 rounded font-bold text-[10px]" :class="RATING[r.rating]">{{ r.rating }}</span></td>
+                <td data-label="Hạng" class="px-3 2xl:px-4 py-3.5 font-bold">{{ r.rank }}</td>
+                <td data-label="Nhân Viên Sales" class="px-3 2xl:px-4 py-3.5 font-bold text-slate-800">{{ r.name }}</td>
+                <td data-label="Số Hợp Đồng" class="px-3 2xl:px-4 py-3.5 font-semibold">{{ r.contracts }} Hợp đồng</td>
+                <td data-label="Doanh Số Chốt" class="px-3 2xl:px-4 py-3.5 font-bold text-emerald-600">{{ vnd(r.revenue) }}</td>
+                <td data-label="Tỉ Lệ Đạt KPI" class="px-3 2xl:px-4 py-3.5 font-bold">{{ r.kpi }}%</td>
+                <td data-label="Đánh Giá" class="px-3 2xl:px-4 py-3.5 text-right"><span class="px-2 py-0.5 rounded font-bold text-[10px]" :class="RATING[r.rating]">{{ r.rating }}</span></td>
               </tr>
             </tbody>
           </table>

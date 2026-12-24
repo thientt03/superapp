@@ -170,27 +170,27 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
         <button type="button" class="py-2 px-4 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold" @click="load()">Thử lại</button>
       </div>
       <div v-else class="overflow-x-auto">
-        <table class="w-full text-left text-xs">
+        <table class="rtable w-full text-left text-xs">
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
-              <th class="px-6 py-3">Tiêu đề</th>
-              <th class="px-6 py-3">{{ scope === 'assigned_to_me' ? 'Người giao' : 'Người thực hiện' }}</th>
-              <th class="px-6 py-3">Ưu tiên</th>
-              <th class="px-6 py-3">Hạn chót</th>
-              <th class="px-6 py-3">Trạng thái</th>
-              <th class="px-6 py-3 text-right">Thao tác</th>
+              <th class="px-3 2xl:px-4 py-3">Tiêu đề</th>
+              <th class="px-3 2xl:px-4 py-3">{{ scope === 'assigned_to_me' ? 'Người giao' : 'Người thực hiện' }}</th>
+              <th class="px-3 2xl:px-4 py-3">Ưu tiên</th>
+              <th class="px-3 2xl:px-4 py-3">Hạn chót</th>
+              <th class="px-3 2xl:px-4 py-3">Trạng thái</th>
+              <th class="px-3 2xl:px-4 py-3 text-right">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
-            <tr v-if="loading && !items.length"><td colspan="6" class="px-6 py-8 text-center text-brand-600" role="status" aria-label="Đang tải"><i class="fa-solid fa-spinner fa-spin text-xl"></i></td></tr>
-            <tr v-else-if="!items.length"><td colspan="6" class="px-6 py-8 text-center text-slate-400">Không có công việc nào</td></tr>
+            <tr v-if="loading && !items.length"><td colspan="6" class="px-3 2xl:px-4 py-8 text-center text-brand-600" role="status" aria-label="Đang tải"><i class="fa-solid fa-spinner fa-spin text-xl"></i></td></tr>
+            <tr v-else-if="!items.length"><td colspan="6" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có công việc nào</td></tr>
             <tr v-for="t in items" :key="t.id" class="hover:bg-slate-50">
-              <td class="px-6 py-3.5 font-bold text-slate-800">{{ t.title }}</td>
-              <td class="px-6 py-3.5">{{ scope === 'assigned_to_me' ? t.assigner.full_name : t.assignee.full_name }}</td>
-              <td class="px-6 py-3.5"><span class="status" :class="PRIORITY[t.priority].cls">{{ PRIORITY[t.priority].label }}</span></td>
-              <td class="px-6 py-3.5" :class="t.is_overdue ? 'text-rose-600 font-bold' : 'text-slate-500'">{{ t.due_date ? date(t.due_date) : '' }}</td>
-              <td class="px-6 py-3.5"><span class="status" :class="STATUS[t.status].cls">{{ STATUS[t.status].label }}</span></td>
-              <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1.5">
+              <td data-label="Tiêu đề" class="px-3 2xl:px-4 py-3.5 font-bold text-slate-800">{{ t.title }}</td>
+              <td :data-label="scope === 'assigned_to_me' ? 'Người giao' : 'Người thực hiện'" class="px-3 2xl:px-4 py-3.5">{{ scope === 'assigned_to_me' ? t.assigner.full_name : t.assignee.full_name }}</td>
+              <td data-label="Ưu tiên" class="px-3 2xl:px-4 py-3.5"><span class="status" :class="PRIORITY[t.priority].cls">{{ PRIORITY[t.priority].label }}</span></td>
+              <td data-label="Hạn chót" class="px-3 2xl:px-4 py-3.5" :class="t.is_overdue ? 'text-rose-600 font-bold' : 'text-slate-500'">{{ t.due_date ? date(t.due_date) : '' }}</td>
+              <td data-label="Trạng thái" class="px-3 2xl:px-4 py-3.5"><span class="status" :class="STATUS[t.status].cls">{{ STATUS[t.status].label }}</span></td>
+              <td data-label="" class="px-3 2xl:px-4 py-3.5 text-right space-x-1.5">
                 <button type="button" :aria-label="`Sửa ${t.title}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(t)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
                 <button v-if="t.can_edit" type="button" :aria-label="`Xóa ${t.title}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(t)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
               </td>

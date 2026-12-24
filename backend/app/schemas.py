@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
@@ -12,7 +12,10 @@ class User(BaseModel):
 
 class Attendance(BaseModel):
     shift_start: str
+    shift_end: str
     checked_in_at: str | None
+    checked_out_at: str | None
+    sites_today: list[str] = []
 
 
 class Event(BaseModel):
@@ -318,3 +321,137 @@ class SimulateIncoming(BaseModel):
     channel: Channel
     customer_name: CustomerName
     body: MessageBody
+Coord = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class WorkSite(BaseModel):
+    id: int
+    name: str
+    address: str | None
+    map_url: str | None = None
+    lat: float
+    lng: float
+    radius_m: int
+    active: bool
+
+
+class WorkSiteCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    map_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^https://")] | None = None
+    lat: Annotated[Coord, Field(ge=-90, le=90)]
+    lng: Annotated[Coord, Field(ge=-180, le=180)]
+    radius_m: Annotated[int, Field(ge=20, le=5000)] = 200
+    active: bool = True
+
+
+class WorkSiteUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+    map_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000, pattern=r"^https://")] | None = None
+    lat: Annotated[Coord, Field(ge=-90, le=90)] | None = None
+    lng: Annotated[Coord, Field(ge=-180, le=180)] | None = None
+    radius_m: Annotated[int, Field(ge=20, le=5000)] | None = None
+    active: bool | None = None
+
+
+class CheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lat: Annotated[Coord, Field(ge=-90, le=90)]
+    lng: Annotated[Coord, Field(ge=-180, le=180)]
+    accuracy_m: Annotated[Coord, Field(ge=0, le=100_000)]
+    is_mocked: bool = False
+    photo: Annotated[str, Field(min_length=1, max_length=4_200_000)]  # JPEG base64, tối đa ~3 MB
+    device: Annotated[str, Field(max_length=200)] | None = None
+    # mã ngẫu nhiên app tạo 1 lần và giữ trong Keychain/Keystore
+    device_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,128}$")]
+
+
+class AttendanceLog(BaseModel):
+    id: int
+    at: str
+    site_name: str
+    distance_m: int | None  # None: ghi từ giải trình, không có GPS
+    explained: bool = False
+
+
+class AttendanceDay(BaseModel):
+    date: str
+    employee: Employee
+    check_in: AttendanceLog | None
+    check_out: AttendanceLog | None
+    late_minutes: int
+    overtime_minutes: int
+
+
+ExplanationKind = Literal["in", "out", "both"]
+ExplanationLocation = Literal["office", "field"]
+ExplanationStatus = Literal["pending", "approved", "rejected"]
+HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class ExplanationCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    work_date: date
+    kind: ExplanationKind
+    check_in: HHMM | None = None
+    check_out: HHMM | None = None
+    location: ExplanationLocation
+    site_id: int | None = None  # chỉ dùng khi ngoài công ty
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=1000)]
+    photos: Annotated[list[Annotated[str, Field(min_length=1, max_length=4_200_000)]], Field(max_length=3)] = []
+
+
+class ExplanationReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+
+class Explanation(BaseModel):
+    id: int
+    employee: Employee
+    work_date: str
+    kind: ExplanationKind
+    check_in: str | None
+    check_out: str | None
+    location: ExplanationLocation
+    site_id: int | None
+    site_name: str | None
+    reason: str
+    photo_count: int
+    status: ExplanationStatus
+    review_note: str | None
+    reviewer_name: str | None
+    reviewed_at: datetime | None
+    created_at: datetime
+
+
+class EmployeeDevice(BaseModel):
+    employee: Employee
+    device_name: str | None
+    bound_at: datetime
+
+
+class SiteAssignment(BaseModel):
+    id: int
+    employee: Employee
+    site_id: int
+    site_name: str
+    date_from: str
+    date_to: str | None
+
+
+class SiteAssignmentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    employee_id: Annotated[str, Field(min_length=1, max_length=64)]
+    site_id: int
+    date_from: date
+    date_to: date | None = None
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.date_to is not None and self.date_to < self.date_from:
+            raise ValueError("Ngày kết thúc phải sau ngày bắt đầu")
+        return self

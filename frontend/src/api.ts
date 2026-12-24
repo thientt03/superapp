@@ -7,7 +7,10 @@ export interface User {
 }
 export interface Attendance {
   shift_start: string
+  shift_end: string
   checked_in_at: string | null
+  checked_out_at: string | null
+  sites_today: string[]
 }
 export interface EventItem {
   id: string
@@ -283,7 +286,113 @@ export const clearStyleExamples = () => request<StyleInfo>('/api/agent/style/exa
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 
-export const checkIn = () => request<Attendance>('/api/attendance/check-in', { method: 'POST' })
+export interface AttendanceLog {
+  id: number
+  at: string
+  site_name: string
+  distance_m: number | null
+  explained: boolean
+}
+export type ExplanationKind = 'in' | 'out' | 'both'
+export type ExplanationStatus = 'pending' | 'approved' | 'rejected'
+export interface Explanation {
+  id: number
+  employee: Employee
+  work_date: string
+  kind: ExplanationKind
+  check_in: string | null
+  check_out: string | null
+  location: 'office' | 'field'
+  site_id: number | null
+  site_name: string | null
+  reason: string
+  photo_count: number
+  status: ExplanationStatus
+  review_note: string | null
+  reviewer_name: string | null
+  reviewed_at: string | null
+  created_at: string
+}
+export interface AttendanceDay {
+  date: string
+  employee: Employee
+  check_in: AttendanceLog | null
+  check_out: AttendanceLog | null
+  late_minutes: number
+  overtime_minutes: number
+}
+export interface WorkSite {
+  id: number
+  name: string
+  address: string | null
+  map_url: string | null
+  lat: number
+  lng: number
+  radius_m: number
+  active: boolean
+}
+export type WorkSiteInput = Omit<WorkSite, 'id'>
+export interface EmployeeDevice {
+  employee: Employee
+  device_name: string | null
+  bound_at: string
+}
+export interface SiteAssignment {
+  id: number
+  employee: Employee
+  site_id: number
+  site_name: string
+  date_from: string
+  date_to: string | null
+}
+export interface SiteAssignmentCreate {
+  employee_id: string
+  site_id: number
+  date_from: string
+  date_to: string | null
+}
+
+export const listAttendance = (p: { date_from: string; date_to: string }) =>
+  request<AttendanceDay[]>(`/api/attendance${qs(p)}`)
+/** Ảnh chấm công cần header Bearer nên tải qua fetch rồi tạo object URL (nhớ revoke). */
+// Ảnh cần header Authorization nên không gán thẳng vào <img src>; tải về rồi tạo blob URL (nhớ revoke).
+async function photoBlobUrl(path: string): Promise<string> {
+  const headers = new Headers()
+  if (token.value) headers.set('Authorization', `Bearer ${token.value}`)
+  const r = await fetch(`${BASE_URL}${path}`, { headers })
+  if (!r.ok) throw new ApiError(r.status, 'Không tải được ảnh')
+  return URL.createObjectURL(await r.blob())
+}
+export const attendancePhotoUrl = (logId: number) => photoBlobUrl(`/api/attendance/photos/${logId}`)
+export const explanationPhotoUrl = (id: number, idx: number) => photoBlobUrl(`/api/attendance/explanations/${id}/photos/${idx}`)
+export const listExplanations = (status?: ExplanationStatus, mine = false) =>
+  request<Explanation[]>(`/api/attendance/explanations${qs({ status, mine: mine ? 'true' : undefined })}`)
+export interface ExplanationCreate {
+  work_date: string
+  kind: ExplanationKind
+  check_in?: string
+  check_out?: string
+  location: 'office' | 'field'
+  site_id?: number
+  reason: string
+  photos: string[]
+}
+export const createExplanation = (b: ExplanationCreate) => request<Explanation>('/api/attendance/explanations', json('POST', b))
+export const approveExplanation = (id: number, note?: string) =>
+  request<Explanation>(`/api/attendance/explanations/${id}/approve`, json('POST', { note: note || null }))
+export const rejectExplanation = (id: number, note: string) =>
+  request<Explanation>(`/api/attendance/explanations/${id}/reject`, json('POST', { note }))
+export const resolveMapsLink = (url: string) => request<{ url: string }>(`/api/maps/resolve${qs({ url })}`)
+export const listWorkSites = () => request<WorkSite[]>('/api/work-sites')
+export const createWorkSite = (b: WorkSiteInput) => request<WorkSite>('/api/work-sites', json('POST', b))
+export const updateWorkSite = (id: number, b: Partial<WorkSiteInput>) => request<WorkSite>(`/api/work-sites/${id}`, json('PATCH', b))
+export const deleteWorkSite = (id: number) => request<void>(`/api/work-sites/${id}`, json('DELETE'))
+export const listDevices = () => request<EmployeeDevice[]>('/api/employee-devices')
+export const unbindDevice = (employeeId: string) => request<void>(`/api/employee-devices/${encodeURIComponent(employeeId)}`, json('DELETE'))
+export const listAssignments = (day?: string, mine = false) =>
+  request<SiteAssignment[]>(`/api/site-assignments${qs({ day, mine: mine ? 'true' : undefined })}`)
+export const createAssignment = (b: SiteAssignmentCreate) => request<SiteAssignment>('/api/site-assignments', json('POST', b))
+export const deleteAssignment = (id: number) => request<void>(`/api/site-assignments/${id}`, json('DELETE'))
 
 export async function login(username: string, password: string, remember = false): Promise<void> {
   const r = await request<{ access_token: string }>('/api/auth/login', {

@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ApiError, checkIn, fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../api'
+import { fetchNotifications, markAllNotificationsRead, markNotificationRead, type AppNotification } from '../api'
 import AiChatModal, { type ChatMessage } from '../components/AiChatModal.vue'
 import { dateTime, normalize } from '../format'
 import { LEAVES } from '../menu'
-import { attendance, pendingCount, refreshSession, unread } from '../session'
-import { toast } from '../toast'
+import { attendance, pendingCount, unread } from '../session'
 
 const emit = defineEmits<{ menu: [] }>()
 const router = useRouter()
@@ -69,27 +68,12 @@ function pick(path: string) {
 const p2 = (n: number) => String(n).padStart(2, '0')
 const today = `Hôm nay: ${p2(new Date().getDate())}/${p2(new Date().getMonth() + 1)}/${new Date().getFullYear()}`
 
-const checking = ref(false)
-const checkedAt = computed(() => attendance.value?.checked_in_at ?? null)
-async function doCheckIn() {
-  if (checking.value || checkedAt.value) return
-  checking.value = true
-  try {
-    attendance.value = await checkIn()
-    toast(`Chấm công thành công lúc ${attendance.value.checked_in_at}`)
-    await refreshSession()
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return
-    if (e instanceof ApiError && e.status === 409) {
-      toast(e.detail, 'error')
-      await refreshSession()
-    } else {
-      toast('Không thể kết nối máy chủ', 'error')
-    }
-  } finally {
-    checking.value = false
-  }
-}
+// Chấm công cần ảnh + GPS nên chỉ làm trên app; web chỉ hiện trạng thái
+const attendanceText = computed(() => {
+  const a = attendance.value
+  if (!a?.checked_in_at) return 'Chưa chấm công'
+  return a.checked_out_at ? `Vào ${a.checked_in_at} · Ra ${a.checked_out_at}` : `Đã vào ${a.checked_in_at}`
+})
 
 const aiOpen = ref(false)
 const messages = ref<ChatMessage[]>([{ from: 'bot', text: 'Xin chào! Tôi có thể giúp gì cho bạn?' }])
@@ -108,7 +92,7 @@ onUnmounted(() => botTimers.forEach(clearTimeout))
 <template>
   <header class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 md:px-6 shrink-0 shadow-sm z-10" @keydown.esc="dropdown = ''">
     <div class="flex items-center space-x-3">
-      <button type="button" aria-label="Mở menu" class="md:hidden text-slate-600 hover:text-slate-900 focus:outline-none" @click="emit('menu')">
+      <button type="button" aria-label="Mở menu" class="xl:hidden text-slate-600 hover:text-slate-900 focus:outline-none" @click="emit('menu')">
         <i class="fa-solid fa-bars text-xl"></i>
       </button>
       <div class="relative w-40 sm:w-72">
@@ -134,15 +118,14 @@ onUnmounted(() => botTimers.forEach(clearTimeout))
     </div>
 
     <div class="flex items-center space-x-2 sm:space-x-4">
-      <button
-        type="button"
-        :disabled="checking || !!checkedAt"
-        class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-medium px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg flex items-center space-x-1.5 transition-colors shadow-sm"
-        @click="doCheckIn"
+      <RouterLink
+        to="/hr/timekeeping"
+        title="Chấm công bằng app mobile (chụp ảnh + GPS)"
+        class="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs sm:text-sm font-medium px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg flex items-center space-x-1.5 transition-colors"
       >
-        <i :class="checking ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrow-right-to-bracket'"></i>
-        <span>{{ checkedAt ? `Đã chấm vào ${checkedAt}` : 'Chấm vào' }}</span>
-      </button>
+        <i class="fa-solid fa-location-dot"></i>
+        <span>{{ attendanceText }}</span>
+      </RouterLink>
 
       <button
         type="button"

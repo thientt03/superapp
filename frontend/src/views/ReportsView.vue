@@ -93,19 +93,19 @@ const BAR: Record<string, string> = { 'Vượt Chỉ Tiêu': 'bg-emerald-100 tex
           <span class="text-xs text-slate-400">Đồng bộ dữ liệu Real-time</span>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
+          <table class="rtable w-full text-left text-xs">
             <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
-              <tr><th class="px-6 py-3">Phân Hệ ERP</th><th class="px-6 py-3">Chỉ Số Đạt Được</th><th class="px-6 py-3">Doanh Số / Giá Trị</th><th class="px-6 py-3">Chi Phí Vận Hành</th><th class="px-6 py-3">Tỉ Lệ Đạt KPI</th><th class="px-6 py-3">Đánh Giá Tổng Thể</th></tr>
+              <tr><th class="px-3 2xl:px-4 py-3">Phân Hệ ERP</th><th class="px-3 2xl:px-4 py-3">Chỉ Số Đạt Được</th><th class="px-3 2xl:px-4 py-3">Doanh Số / Giá Trị</th><th class="px-3 2xl:px-4 py-3">Chi Phí Vận Hành</th><th class="px-3 2xl:px-4 py-3">Tỉ Lệ Đạt KPI</th><th class="px-3 2xl:px-4 py-3">Đánh Giá Tổng Thể</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100 font-medium">
-              <tr v-if="!stats.rows.length"><td colspan="6" class="px-6 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
+              <tr v-if="!stats.rows.length"><td colspan="6" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
               <tr v-for="r in stats.rows" :key="r.key" class="hover:bg-slate-50">
-                <td class="px-6 py-3.5 font-bold text-slate-800">{{ r.name }}</td>
-                <td class="px-6 py-3.5">{{ r.metric }}</td>
-                <td class="px-6 py-3.5 font-semibold">{{ r.value ? vnd(r.value) : '-' }}</td>
-                <td class="px-6 py-3.5">{{ r.cost ? vnd(r.cost) : '-' }}</td>
-                <td class="px-6 py-3.5"><div class="flex items-center gap-2"><div class="w-20 h-1.5 bg-slate-200 rounded"><div class="h-1.5 rounded bg-brand-600" :style="{ width: `${Math.min(r.kpi, 100)}%` }"></div></div><span class="font-bold">{{ r.kpi }}%</span></div></td>
-                <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded font-bold text-[10px]" :class="BAR[r.rating]">{{ r.rating }}</span></td>
+                <td data-label="Phân Hệ ERP" class="px-3 2xl:px-4 py-3.5 font-bold text-slate-800">{{ r.name }}</td>
+                <td data-label="Chỉ Số Đạt Được" class="px-3 2xl:px-4 py-3.5">{{ r.metric }}</td>
+                <td data-label="Doanh Số / Giá Trị" class="px-3 2xl:px-4 py-3.5 font-semibold">{{ r.value ? vnd(r.value) : '-' }}</td>
+                <td data-label="Chi Phí Vận Hành" class="px-3 2xl:px-4 py-3.5">{{ r.cost ? vnd(r.cost) : '-' }}</td>
+                <td data-label="Tỉ Lệ Đạt KPI" class="px-3 2xl:px-4 py-3.5"><div class="flex items-center gap-2"><div class="w-20 h-1.5 bg-slate-200 rounded"><div class="h-1.5 rounded bg-brand-600" :style="{ width: `${Math.min(r.kpi, 100)}%` }"></div></div><span class="font-bold">{{ r.kpi }}%</span></div></td>
+                <td data-label="Đánh Giá Tổng Thể" class="px-3 2xl:px-4 py-3.5"><span class="px-2 py-0.5 rounded font-bold text-[10px]" :class="BAR[r.rating]">{{ r.rating }}</span></td>
               </tr>
             </tbody>
           </table>

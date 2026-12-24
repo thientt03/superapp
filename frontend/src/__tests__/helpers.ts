@@ -22,7 +22,7 @@ export const emp = (id: string, full_name = `NV ${id}`): Employee => ({ id, full
 
 export const dash = (over: Partial<Dashboard> = {}): Dashboard => ({
   user: emp('u1', 'Nguyễn Văn A'),
-  attendance: { shift_start: '08:30', checked_in_at: null },
+  attendance: { shift_start: '08:00', shift_end: '17:00', checked_in_at: null, checked_out_at: null, sites_today: [] },
   events_today: [],
   pinned_apps: [],
   notifications: { unread_count: 3 },

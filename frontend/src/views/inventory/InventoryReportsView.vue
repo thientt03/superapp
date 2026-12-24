@@ -22,20 +22,20 @@ onMounted(async () => (report.value = await getInventoryReport()))
       <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm"><span class="text-xs font-semibold uppercase text-slate-400">Tồn Cuối Kỳ Định Giá</span><h4 class="text-2xl font-bold text-cyan-600 mt-1" data-testid="closing-value">{{ vnd(report.totalValue) }}</h4></div>
     </div>
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto">
-      <table class="w-full text-left text-xs">
+      <table class="rtable w-full text-left text-xs">
         <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
-          <tr><th class="px-6 py-3">Mã SKU</th><th class="px-6 py-3">Tên Vật Tư</th><th class="px-6 py-3">Tồn Đầu Kỳ</th><th class="px-6 py-3">Tổng Nhập</th><th class="px-6 py-3">Tổng Xuất</th><th class="px-6 py-3">Tồn Cuối Kỳ</th><th class="px-6 py-3">Giá Trị Tồn Kho</th></tr>
+          <tr><th class="px-3 2xl:px-4 py-3">Mã SKU</th><th class="px-3 2xl:px-4 py-3">Tên Vật Tư</th><th class="px-3 2xl:px-4 py-3">Tồn Đầu Kỳ</th><th class="px-3 2xl:px-4 py-3">Tổng Nhập</th><th class="px-3 2xl:px-4 py-3">Tổng Xuất</th><th class="px-3 2xl:px-4 py-3">Tồn Cuối Kỳ</th><th class="px-3 2xl:px-4 py-3">Giá Trị Tồn Kho</th></tr>
         </thead>
         <tbody class="divide-y divide-slate-100 font-medium">
-          <tr v-if="!report.rows.length"><td colspan="7" class="px-6 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
+          <tr v-if="!report.rows.length"><td colspan="7" class="px-3 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
           <tr v-for="r in report.rows" :key="r.code" class="hover:bg-slate-50">
-            <td class="px-6 py-3.5 font-bold text-cyan-700">{{ r.code }}</td>
-            <td class="px-6 py-3.5 font-bold">{{ r.name }}</td>
-            <td class="px-6 py-3.5">{{ r.opening }} {{ r.unit }}</td>
-            <td class="px-6 py-3.5 text-emerald-600">+{{ r.in }} {{ r.unit }}</td>
-            <td class="px-6 py-3.5 text-rose-600">-{{ r.out }} {{ r.unit }}</td>
-            <td class="px-6 py-3.5 font-bold">{{ r.closing }} {{ r.unit }}</td>
-            <td class="px-6 py-3.5 font-bold">{{ vnd(r.value) }}</td>
+            <td data-label="Mã SKU" class="px-3 2xl:px-4 py-3.5 font-bold text-cyan-700">{{ r.code }}</td>
+            <td data-label="Tên Vật Tư" class="px-3 2xl:px-4 py-3.5 font-bold">{{ r.name }}</td>
+            <td data-label="Tồn Đầu Kỳ" class="px-3 2xl:px-4 py-3.5">{{ r.opening }} {{ r.unit }}</td>
+            <td data-label="Tổng Nhập" class="px-3 2xl:px-4 py-3.5 text-emerald-600">+{{ r.in }} {{ r.unit }}</td>
+            <td data-label="Tổng Xuất" class="px-3 2xl:px-4 py-3.5 text-rose-600">-{{ r.out }} {{ r.unit }}</td>
+            <td data-label="Tồn Cuối Kỳ" class="px-3 2xl:px-4 py-3.5 font-bold">{{ r.closing }} {{ r.unit }}</td>
+            <td data-label="Giá Trị Tồn Kho" class="px-3 2xl:px-4 py-3.5 font-bold">{{ vnd(r.value) }}</td>
           </tr>
         </tbody>
       </table>

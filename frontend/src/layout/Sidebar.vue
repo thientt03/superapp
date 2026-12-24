@@ -27,19 +27,14 @@ const IDLE = 'hover:bg-slate-800 hover:text-white text-slate-300'
 </script>
 
 <template>
-  <div v-if="open" class="fixed inset-0 bg-slate-900/50 z-40 md:hidden" data-testid="sidebar-backdrop" @click="emit('close')"></div>
+  <div v-if="open" class="fixed inset-0 bg-slate-900/50 z-40 xl:hidden" data-testid="sidebar-backdrop" @click="emit('close')"></div>
   <aside
-    class="fixed md:static inset-y-0 left-0 z-50 w-64 bg-slate-900 text-slate-300 flex flex-col transition-transform duration-300 transform shrink-0"
-    :class="open ? 'translate-x-0' : '-translate-x-full md:translate-x-0'"
+    class="fixed xl:static inset-y-0 left-0 z-50 w-64 bg-slate-900 text-slate-300 flex flex-col transition-transform duration-300 transform shrink-0"
+    :class="open ? 'translate-x-0' : '-translate-x-full xl:translate-x-0'"
   >
     <div class="h-16 flex items-center justify-between px-6 bg-slate-950/60 border-b border-slate-800">
-      <div class="flex items-center space-x-3">
-        <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-brand-500/30">
-          <i class="fa-solid fa-cubes"></i>
-        </div>
-        <span class="font-bold text-lg text-white tracking-wide">NgayDem<span class="text-brand-500">ERP</span></span>
-      </div>
-      <button type="button" aria-label="Đóng menu" class="md:hidden text-slate-400 hover:text-white" @click="emit('close')">
+      <div class="leading-none select-none"><div class="font-extrabold text-xl tracking-tight"><span class="text-red-500">Ngay</span><span class="text-white">Dem</span><span class="text-brand-500 ml-0.5">ERP</span></div><div class="mt-1 text-[11px] italic font-medium text-slate-400">Làm ngày làm đêm</div></div>
+      <button type="button" aria-label="Đóng menu" class="xl:hidden text-slate-400 hover:text-white" @click="emit('close')">
         <i class="fa-solid fa-xmark text-xl"></i>
       </button>
     </div>
