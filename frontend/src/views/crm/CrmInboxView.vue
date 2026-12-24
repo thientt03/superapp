@@ -112,6 +112,11 @@ function imageLoaded(e: Event) {
   const t = thread.value
   if (t && t.scrollHeight - t.scrollTop - t.clientHeight <= (e.target as HTMLElement).clientHeight + 80) t.scrollTop = t.scrollHeight
 }
+// Xem ảnh ngay trong trang: đóng bằng nút X, phím Esc hoặc bấm ra ngoài; Ctrl/Cmd-click vẫn mở tab mới
+const viewing = ref<string | null>(null)
+const closeViewer = () => (viewing.value = null)
+const escCloses = (e: KeyboardEvent) => e.key === 'Escape' && closeViewer()
+watch(viewing, (v) => (v ? window.addEventListener('keydown', escCloses) : window.removeEventListener('keydown', escCloses)))
 const minutesLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000)) : null)
 const thread = ref<HTMLElement | null>(null)
 const composer = ref<HTMLTextAreaElement | null>(null)
@@ -338,7 +343,10 @@ onMounted(async () => {
   fetchEmployees().then((e) => (employees.value = e)).catch(() => {})
   timer = setInterval(poll, POLL_MS)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  window.removeEventListener('keydown', escCloses)
+})
 watch(filter, loadList)
 // Mở thẳng một hội thoại từ thông báo: /crm/inbox?c=<id>
 const route = useRoute()
@@ -499,7 +507,7 @@ watch(
                   ]"
                 >
                   <template v-if="a?.kind === 'image'">
-                    <a :href="a.src" target="_blank" rel="noopener noreferrer" class="block -mx-1.5 -mt-0.5" title="Mở ảnh gốc">
+                    <a :href="a.src" target="_blank" rel="noopener noreferrer" class="block -mx-1.5 -mt-0.5 cursor-zoom-in" title="Xem ảnh" @click.exact.prevent="viewing = a.src">
                       <img :src="a.src" alt="Ảnh trong tin nhắn" loading="lazy" referrerpolicy="no-referrer" class="max-w-full max-h-72 rounded-xl object-contain" @load="imageLoaded" />
                     </a>
                     <div v-if="a.caption" class="mt-1.5">{{ a.caption }}</div>
@@ -607,5 +615,22 @@ watch(
       </div>
       <p v-if="simError" class="text-xs text-rose-600">{{ simError }}</p>
     </FormModal>
+
+    <Teleport to="body">
+    <div v-if="viewing" data-viewer class="fixed inset-0 z-50 bg-slate-900/85 flex items-center justify-center p-4" @click.self="closeViewer">
+      <div role="dialog" aria-modal="true" aria-label="Xem ảnh" class="relative max-w-full max-h-full">
+        <img :src="viewing" alt="Ảnh trong tin nhắn" referrerpolicy="no-referrer" class="max-w-[92vw] max-h-[85vh] rounded-lg object-contain" />
+        <div class="mt-3 flex justify-center gap-2 text-sm">
+          <a :href="viewing" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white">
+            <i class="fa-solid fa-arrow-up-right-from-square mr-1.5" aria-hidden="true"></i>Mở ảnh gốc
+          </a>
+          <button type="button" class="px-3 py-1.5 rounded-lg bg-white text-slate-800 font-semibold" @click="closeViewer">Đóng</button>
+        </div>
+      </div>
+      <button type="button" aria-label="Đóng ảnh" class="absolute top-3 right-3 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white text-lg" @click="closeViewer">
+        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+      </button>
+    </div>
+    </Teleport>
   </div>
 </template>
