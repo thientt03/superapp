@@ -279,3 +279,22 @@ def test_expired_draft_sends_hold_once_and_notifies():
     assert worker.expire_due() == 0
     tick(20)
     assert run() == 0  # câu giữ chân là tin của agent, không tạo job mới
+
+
+def test_assignee_approves_without_role_permission_and_unassigned_notifies_approvers():
+    sale = TestClient(app)
+    sale.headers["Authorization"] = "Bearer " + anon.post(
+        "/api/auth/login", json={"username": "levanc", "password": "test123"}).json()["access_token"]
+    # Chưa giao ai: nháp báo cho người có quyền Duyệt (admin u1), không báo cho Sale; Sale không duyệt được.
+    cid = customer()
+    tick(20)
+    run()
+    d = detail(cid)["draft"]
+    assert "inbox_draft" in {n.kind for n in notifications.feed("u1").items}
+    assert "inbox_draft" not in {n.kind for n in notifications.feed("u3").items}
+    assert sale.post(f"/api/inbox/drafts/{d['id']}/approve", json={}).status_code == 403
+
+    # Giao cho Sale (u3, nhóm Sale không có quyền Duyệt): vẫn duyệt được nháp của hội thoại mình.
+    client.patch(f"/api/inbox/conversations/{cid}", json={"assignee_ids": ["u3"]})
+    r = sale.post(f"/api/inbox/drafts/{d['id']}/approve", json={})
+    assert r.status_code == 200 and r.json()["messages"][-1]["sender"]["id"] == "u3"

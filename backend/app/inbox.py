@@ -173,12 +173,16 @@ def guard(user_id: str, action: str = "view", conv_id: int | None = None, draft_
     """Kiểm quyền màn Hộp thư + hội thoại nằm trong phạm vi; ngoài phạm vi trả NotFound để không lộ dữ liệu."""
     with db.pool().connection() as conn:
         p = rbac.load(conn, user_id)
-        p.require(INBOX, action)
         if draft_id is not None:
+            p.require(INBOX)
             d = conn.execute("SELECT conversation_id FROM inbox_drafts WHERE id = %s", (draft_id,)).fetchone()
             if d is None:
                 raise NotFound
             conv_id = d["conversation_id"]
+            # Người được giao hội thoại luôn duyệt được nháp của nó; người khác cần quyền Duyệt + phạm vi.
+            if user_id in _assignee_ids(conn, conv_id):
+                return
+        p.require(INBOX, action)
         if conv_id is not None:
             cond, args = _visible(conn, p)
             if conn.execute(f"SELECT 1 FROM inbox_conversations c WHERE c.id = %s AND {cond}", (conv_id, *args)).fetchone() is None:
@@ -354,6 +358,23 @@ def send_agent_text(conv_id: int, text: str, draft_id: int | None) -> None:
 
 def _assignee_ids(conn, conv_id: int) -> list[str]:
     return [r["employee_id"] for r in conn.execute("SELECT employee_id FROM inbox_assignees WHERE conversation_id = %s", (conv_id,))]
+
+
+def draft_reviewers(conn, conv_id: int) -> list[str]:
+    """Người nhận thông báo nháp: người được giao; chưa giao ai thì những người có quyền Duyệt thấy được hội thoại chưa giao."""
+    ids = _assignee_ids(conn, conv_id)
+    if ids:
+        return ids
+    cands = conn.execute(
+        """SELECT DISTINCT ur.employee_id FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+           LEFT JOIN role_permissions rp ON rp.role_id = r.id AND rp.screen = %s AND rp.action = 'approve'
+           WHERE r.is_system OR rp.role_id IS NOT NULL ORDER BY 1""", (INBOX,)).fetchall()
+    out = []
+    for c in cands:
+        p = rbac.load(conn, c["employee_id"])
+        if p.can(INBOX, "approve") and p.scope("crm") != "own":
+            out.append(c["employee_id"])
+    return out
 
 
 def update(user_id: str, conv_id: int, body: ConversationUpdate) -> ConversationDetail:

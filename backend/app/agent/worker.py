@@ -17,7 +17,7 @@ IDLE_SLEEP = 2.0
 
 
 def _notify_draft(conn, conv: dict, title: str, body: str) -> None:
-    notifications.notify(conn, inbox._assignee_ids(conn, conv["id"]), "inbox_draft", conv["id"],
+    notifications.notify(conn, inbox.draft_reviewers(conn, conv["id"]), "inbox_draft", conv["id"],
                          f"{title}: {conv['customer_name']}", body, f"/crm/inbox?c={conv['id']}")
 
 
