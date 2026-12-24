@@ -8,6 +8,6 @@ defineProps<{ title: string; subtitle?: string }>()
       <h1 class="text-xl font-bold text-slate-900">{{ title }}</h1>
       <p v-if="subtitle" class="text-xs text-slate-500">{{ subtitle }}</p>
     </div>
-    <div class="flex items-center space-x-2"><slot /></div>
+    <div class="flex flex-wrap items-center gap-2"><slot /></div>
   </div>
 </template>

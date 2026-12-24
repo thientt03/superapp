@@ -27,7 +27,7 @@ const config = computed<CrudConfig<Employee>>(() => ({
     { key: 'full_name', label: 'Họ & Tên' },
     { key: 'department', label: 'Phòng Ban', value: (r) => nameOf(deptOpts.value, r.department) },
     { key: 'position', label: 'Chức Vụ', value: (r) => nameOf(posOpts.value, r.position) },
-    { key: 'base_salary', label: 'Lương Cơ Bản', format: 'vnd' },
+    { key: 'base_salary', label: 'Lương Cơ Bản', format: 'vnd', flag: 'see_salary' },
     { key: 'leave_days', label: 'Phép Năm Còn Lại', value: (r) => `${r.leave_days} ngày` },
     { key: 'phone', label: 'Điện Thoại' },
     { key: 'email', label: 'Email' },

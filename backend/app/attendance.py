@@ -8,7 +8,7 @@ from pathlib import Path
 
 import psycopg
 
-from app import db, store
+from app import db, rbac, store
 from app.schemas import (
     Attendance,
     AttendanceDay,
@@ -62,14 +62,33 @@ def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def _is_admin(conn, user_id: str) -> bool:
-    r = conn.execute("SELECT is_admin FROM employees WHERE id = %s", (user_id,)).fetchone()
-    return bool(r and r["is_admin"])
+TK, WS = "/hr/timekeeping", "/hr/work-sites"
 
 
-def _require_admin(conn, user_id: str) -> None:
-    if not _is_admin(conn, user_id):
-        raise Forbidden("Chỉ quản trị viên được thực hiện thao tác này")
+def _need(conn, user_id: str, screen: str, action: str) -> rbac.Perms:
+    p = rbac.load(conn, user_id)
+    if not p.can(screen, action):
+        raise Forbidden(f"Bạn không có quyền {rbac.ACTIONS[action].lower()} ở màn này")
+    return p
+
+
+def _scope_ids(conn, user_id: str, screen: str) -> list[str] | None:
+    """Nhân viên xem được: có quyền xem màn thì theo phạm vi phân hệ Nhân sự, không thì chỉ bản thân."""
+    p = rbac.load(conn, user_id)
+    return rbac.visible_ids(conn, p, "hr") if p.can(screen) else [user_id]
+
+
+def _sees(conn, user_id: str, emp_id: str, screen: str) -> bool:
+    if emp_id == user_id:
+        return True
+    ids = _scope_ids(conn, user_id, screen)
+    return ids is None or emp_id in ids
+
+
+def _in_scope(conn, p: rbac.Perms, emp_id: str) -> None:
+    ids = rbac.visible_ids(conn, p, "hr")
+    if ids is not None and emp_id not in ids:
+        raise Forbidden("Nhân viên này ngoài phạm vi dữ liệu của bạn")
 
 
 # ---------- Điểm chấm công ----------
@@ -82,7 +101,7 @@ def list_sites() -> list[WorkSite]:
 
 def create_site(user_id: str, body: WorkSiteCreate) -> WorkSite:
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        _need(conn, user_id, WS, "create")
         r = conn.execute(
             "INSERT INTO work_sites (name, address, map_url, lat, lng, radius_m, active) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *",
             (body.name, body.address or None, body.map_url or None, body.lat, body.lng, body.radius_m, body.active),
@@ -96,7 +115,7 @@ def update_site(user_id: str, site_id: int, body: WorkSiteUpdate) -> WorkSite:
         if k in fields and fields[k] is None:
             raise AttendanceError(f"Trường {k} không được để trống")
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        _need(conn, user_id, WS, "edit")
         sets = ", ".join(f"{k} = %s" for k in fields)  # tên cột lấy từ model, không từ input
         r = conn.execute(
             f"UPDATE work_sites SET {sets} WHERE id = %s RETURNING *", (*fields.values(), site_id)
@@ -207,7 +226,7 @@ def _minutes_between(a: time, b: time) -> int:
     return (b.hour * 60 + b.minute) - (a.hour * 60 + a.minute)
 
 
-def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> list[AttendanceDay]:
+def _days(user_id: str | None, start: date, end: date, all_employees: bool, ids: list[str] | None = None) -> list[AttendanceDay]:
     sql = """
     SELECT l.id, l.employee_id, l.work_date, l.kind, l.at, l.distance_m, l.explanation_id,
            h.start_time, h.end_time,
@@ -229,6 +248,9 @@ def _days(user_id: str | None, start: date, end: date, all_employees: bool) -> l
     if not all_employees:
         sql += " AND l.employee_id = %s"
         args.append(user_id)
+    elif ids is not None:
+        sql += " AND l.employee_id = ANY(%s)"
+        args.append(ids)
     sql += " ORDER BY l.work_date DESC, e.full_name, l.employee_id, l.kind"
     with db.pool().connection() as conn:
         rows = conn.execute(sql, args).fetchall()
@@ -301,14 +323,15 @@ def list_all(user_id: str, start: date | None, end: date | None) -> list[Attenda
     if end < start or (end - start).days >= MAX_RANGE_DAYS:
         raise AttendanceError(f"Khoảng ngày không hợp lệ (tối đa {MAX_RANGE_DAYS} ngày)")
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
-    return _days(None, start, end, all_employees=True)
+        _need(conn, user_id, TK, "view")
+        ids = _scope_ids(conn, user_id, TK)
+    return _days(None, start, end, all_employees=True, ids=ids)
 
 
 def photo_path(user_id: str, log_id: int) -> Path:
     with db.pool().connection() as conn:
         r = conn.execute("SELECT employee_id, photo FROM attendance_logs WHERE id = %s", (log_id,)).fetchone()
-        if r is None or r["photo"] is None or (r["employee_id"] != user_id and not _is_admin(conn, user_id)):
+        if r is None or r["photo"] is None or not _sees(conn, user_id, r["employee_id"], TK):
             raise NotFound
     p = photo_dir() / r["photo"]
     if not p.is_file():
@@ -342,9 +365,10 @@ def list_assignments(user_id: str, day: date | None, mine: bool = False) -> list
     """Admin thấy mọi phân công, nhân viên chỉ thấy của mình. day: chỉ lấy phân công còn hiệu lực ngày đó."""
     sql, args = ASSIGNMENT_SELECT + " WHERE true", []
     with db.pool().connection() as conn:
-        if mine or not _is_admin(conn, user_id):
-            sql += " AND a.employee_id = %s"
-            args.append(user_id)
+        ids = [user_id] if mine else _scope_ids(conn, user_id, WS)
+        if ids is not None:
+            sql += " AND a.employee_id = ANY(%s)"
+            args.append(ids)
         if day is not None:
             sql += " AND a.date_from <= %s AND (a.date_to IS NULL OR a.date_to >= %s)"
             args += [day, day]
@@ -354,9 +378,10 @@ def list_assignments(user_id: str, day: date | None, mine: bool = False) -> list
 
 def create_assignment(user_id: str, body: SiteAssignmentCreate) -> SiteAssignment:
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        p = _need(conn, user_id, WS, "create")
         if conn.execute("SELECT 1 FROM employees WHERE id = %s", (body.employee_id,)).fetchone() is None:
             raise AttendanceError("Nhân viên không tồn tại")
+        _in_scope(conn, p, body.employee_id)
         if conn.execute("SELECT 1 FROM work_sites WHERE id = %s", (body.site_id,)).fetchone() is None:
             raise AttendanceError("Điểm chấm công không tồn tại")
         new_id = conn.execute(
@@ -370,7 +395,7 @@ def create_assignment(user_id: str, body: SiteAssignmentCreate) -> SiteAssignmen
 
 def delete_site(user_id: str, site_id: int) -> None:
     with db.pool().connection() as conn:  # một transaction: xoá phân công + điểm cùng lúc
-        _require_admin(conn, user_id)
+        _need(conn, user_id, WS, "delete")
         if conn.execute("SELECT 1 FROM work_sites WHERE id = %s FOR UPDATE", (site_id,)).fetchone() is None:
             raise NotFound
         # Giữ lịch sử chấm công: điểm đã có lượt chấm thì chỉ cho ngừng, không cho xoá
@@ -382,9 +407,12 @@ def delete_site(user_id: str, site_id: int) -> None:
 
 def list_devices(user_id: str) -> list[EmployeeDevice]:
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        p = _need(conn, user_id, WS, "view")
+        ids = rbac.visible_ids(conn, p, "hr")
         rows = conn.execute(
-            "SELECT d.*, e.full_name, e.avatar_url FROM employee_devices d JOIN employees e ON e.id = d.employee_id ORDER BY e.full_name"
+            "SELECT d.*, e.full_name, e.avatar_url FROM employee_devices d JOIN employees e ON e.id = d.employee_id"
+            " WHERE %s::text[] IS NULL OR d.employee_id = ANY(%s) ORDER BY e.full_name",
+            (ids, ids),
         ).fetchall()
     return [
         EmployeeDevice(
@@ -397,16 +425,19 @@ def list_devices(user_id: str) -> list[EmployeeDevice]:
 
 def unbind_device(user_id: str, employee_id: str) -> None:
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        _in_scope(conn, _need(conn, user_id, WS, "edit"), employee_id)
         if conn.execute("DELETE FROM employee_devices WHERE employee_id = %s", (employee_id,)).rowcount == 0:
             raise NotFound
 
 
 def delete_assignment(user_id: str, assignment_id: int) -> None:
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
-        if conn.execute("DELETE FROM site_assignments WHERE id = %s", (assignment_id,)).rowcount == 0:
+        p = _need(conn, user_id, WS, "delete")
+        a = conn.execute("SELECT employee_id FROM site_assignments WHERE id = %s", (assignment_id,)).fetchone()
+        if a is None:
             raise NotFound
+        _in_scope(conn, p, a["employee_id"])
+        conn.execute("DELETE FROM site_assignments WHERE id = %s", (assignment_id,))
 
 
 # ---------- Giải trình công ----------
@@ -516,9 +547,10 @@ def list_explanations(user_id: str, status: str | None, mine: bool = False) -> l
     """Admin thấy mọi giải trình, nhân viên chỉ thấy của mình."""
     sql, args = EXPLANATION_SELECT + " WHERE true", []
     with db.pool().connection() as conn:
-        if mine or not _is_admin(conn, user_id):
-            sql += " AND x.employee_id = %s"
-            args.append(user_id)
+        ids = [user_id] if mine else _scope_ids(conn, user_id, TK)
+        if ids is not None:
+            sql += " AND x.employee_id = ANY(%s)"
+            args.append(ids)
         if status:
             sql += " AND x.status = %s"
             args.append(status)
@@ -531,10 +563,11 @@ def review_explanation(user_id: str, ex_id: int, approve: bool, note: str | None
     if not approve and not note:
         raise AttendanceError("Nhập lý do từ chối")
     with db.pool().connection() as conn:
-        _require_admin(conn, user_id)
+        p = _need(conn, user_id, TK, "approve")
         x = conn.execute("SELECT * FROM attendance_explanations WHERE id = %s FOR UPDATE", (ex_id,)).fetchone()
         if x is None:
             raise NotFound
+        _in_scope(conn, p, x["employee_id"])
         if x["status"] != "pending":
             raise AttendanceConflict("Giải trình này đã được xử lý")
         if approve:
@@ -558,7 +591,7 @@ def review_explanation(user_id: str, ex_id: int, approve: bool, note: str | None
 def explanation_photo_path(user_id: str, ex_id: int, idx: int) -> Path:
     with db.pool().connection() as conn:
         r = conn.execute("SELECT employee_id, photos FROM attendance_explanations WHERE id = %s", (ex_id,)).fetchone()
-        if r is None or (r["employee_id"] != user_id and not _is_admin(conn, user_id)):
+        if r is None or not _sees(conn, user_id, r["employee_id"], TK):
             raise NotFound
     if not 0 <= idx < len(r["photos"]):
         raise NotFound

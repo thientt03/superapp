@@ -5,15 +5,8 @@ import secrets
 import threading
 from datetime import datetime, timedelta
 
-from app import store
+from app import db, store
 
-USERS: dict[str, tuple[bytes, bytes, str]] = {
-    "demo": (
-        bytes.fromhex("840e5579ffbe965df602288a05a2384f"),
-        bytes.fromhex("495c2ff7a7fb543fed2696fdddd223c310b6d47e7950338dcf98934ca6934d5e"),
-        "u1",
-    )
-}
 _DUMMY_SALT = bytes(16)
 _ITER = 600_000
 TOKEN_TTL = timedelta(hours=12)
@@ -61,12 +54,17 @@ def clear_failures(username: str, ip: str) -> None:
 
 
 def login(username: str, password: str) -> str | None:
-    salt, expected, user_id = USERS.get(username, (_DUMMY_SALT, bytes(32), ""))
-    actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _ITER)
-    if not hmac.compare_digest(actual, expected) or username not in USERS:
+    with db.pool().connection() as conn:
+        r = conn.execute(
+            "SELECT id, password_salt, password_hash FROM employees WHERE lower(username) = lower(%s) AND active",
+            (username,),
+        ).fetchone()
+    salt, expected = (bytes(r["password_salt"]), bytes(r["password_hash"])) if r and r["password_salt"] else (_DUMMY_SALT, bytes(32))
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, _ITER)  # luôn băm để thời gian trả lời như nhau
+    if r is None or not r["password_salt"] or not hmac.compare_digest(actual, expected):
         return None
     token = secrets.token_urlsafe(32)
-    _tokens[token] = (user_id, store.now() + TOKEN_TTL)
+    _tokens[token] = (r["id"], store.now() + TOKEN_TTL)
     return token
 
 

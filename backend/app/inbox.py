@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
-from app import db, notifications, store
+from app import db, notifications, rbac, store
 from app.agent import jobs, style
 from app.schemas import (
     ChannelInfo,
@@ -146,6 +146,36 @@ def _row(conn, conv_id: int, lock: bool = False) -> dict:
     return r
 
 
+INBOX = "/crm/inbox"
+
+
+def _visible(conn, p: rbac.Perms) -> tuple[str, list]:
+    """Phạm vi CRM: của tôi = hội thoại giao cho tôi; phòng ban/chi nhánh = giao cho người trong đó hoặc chưa giao ai."""
+    ids = rbac.visible_ids(conn, p, "crm")
+    if ids is None:
+        return "true", []
+    cond = "EXISTS (SELECT 1 FROM inbox_assignees a WHERE a.conversation_id = c.id AND a.employee_id = ANY(%s))"
+    if p.scope("crm") != "own":
+        cond = f"({cond} OR NOT EXISTS (SELECT 1 FROM inbox_assignees a WHERE a.conversation_id = c.id))"
+    return cond, [ids]
+
+
+def guard(user_id: str, action: str = "view", conv_id: int | None = None, draft_id: int | None = None) -> None:
+    """Kiểm quyền màn Hộp thư + hội thoại nằm trong phạm vi; ngoài phạm vi trả NotFound để không lộ dữ liệu."""
+    with db.pool().connection() as conn:
+        p = rbac.load(conn, user_id)
+        p.require(INBOX, action)
+        if draft_id is not None:
+            d = conn.execute("SELECT conversation_id FROM inbox_drafts WHERE id = %s", (draft_id,)).fetchone()
+            if d is None:
+                raise NotFound
+            conv_id = d["conversation_id"]
+        if conv_id is not None:
+            cond, args = _visible(conn, p)
+            if conn.execute(f"SELECT 1 FROM inbox_conversations c WHERE c.id = %s AND {cond}", (conv_id, *args)).fetchone() is None:
+                raise NotFound
+
+
 def list_conversations(user_id: str, channel: str | None, status: str | None, mine: bool) -> list[Conversation]:
     where, args = [], []
     if channel:
@@ -157,8 +187,13 @@ def list_conversations(user_id: str, channel: str | None, status: str | None, mi
     if mine:
         where.append("EXISTS (SELECT 1 FROM inbox_assignees a WHERE a.conversation_id = c.id AND a.employee_id = %s)")
         args.append(user_id)
-    sql = SELECT + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT 200"
     with db.pool().connection() as conn:
+        p = rbac.load(conn, user_id)
+        p.require(INBOX)
+        cond, extra = _visible(conn, p)
+        where.append(cond)
+        args += extra
+        sql = SELECT + " WHERE " + " AND ".join(where) + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT 200"
         return [Conversation(**_conv(r)) for r in conn.execute(sql, args).fetchall()]
 
 

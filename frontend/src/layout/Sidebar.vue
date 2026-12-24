@@ -2,8 +2,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { logout } from '../api'
-import { MENU } from '../menu'
-import { me, pendingCount } from '../session'
+import { MENU, type MenuEntry } from '../menu'
+import { can, me, pendingCount } from '../session'
 
 defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -20,6 +20,14 @@ watch(
   { immediate: true },
 )
 
+// ẩn màn không có quyền xem; nhóm không còn màn nào thì ẩn cả nhóm
+const menu = computed<MenuEntry[]>(() =>
+  MENU.flatMap((e): MenuEntry[] => {
+    if (e.kind === 'link') return can(e.path) ? [e] : []
+    const children = e.children.filter((c) => can(c.path))
+    return children.length ? [{ ...e, children }] : []
+  }),
+)
 const avatarFailed = ref(false)
 const initial = computed(() => me.value?.full_name.trim().split(/\s+/).pop()?.charAt(0).toUpperCase() ?? '')
 const ACTIVE = 'bg-brand-600 text-white shadow-sm'
@@ -40,7 +48,7 @@ const IDLE = 'hover:bg-slate-800 hover:text-white text-slate-300'
     </div>
 
     <nav aria-label="Menu chính" class="flex-1 overflow-y-auto py-4 px-3 space-y-1 text-sm font-medium">
-      <template v-for="e in MENU" :key="e.kind === 'group' ? e.key : e.path">
+      <template v-for="e in menu" :key="e.kind === 'group' ? e.key : e.path">
         <RouterLink
           v-if="e.kind === 'link'"
           :to="e.path"

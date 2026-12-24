@@ -16,7 +16,7 @@ const config: CrudConfig<Item> = {
     { key: 'warehouse', label: 'Kho Lưu Trữ' },
     { key: 'qty', label: 'Tồn Thực Tế', unitKey: 'unit' },
     { key: 'min_qty', label: 'Ngưỡng An Toàn', unitKey: 'unit' },
-    { key: 'cost', label: 'Đơn Giá Nhập', format: 'vnd' },
+    { key: 'cost', label: 'Đơn Giá Nhập', format: 'vnd', flag: 'see_cost' },
   ],
   fields: [
     { key: 'code', label: 'Mã SKU (để trống để tự sinh)', type: 'text' },

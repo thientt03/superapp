@@ -82,12 +82,12 @@ def test_guide_save_and_ai_draft(monkeypatch):
 def test_admin_only():
     assert anon.get("/api/agent/style").status_code == 401
     with db.pool().connection() as conn:
-        conn.execute("UPDATE employees SET is_admin = false WHERE id = 'u1'")
+        conn.execute("DELETE FROM user_roles WHERE employee_id = 'u1'")
     try:
         assert client.get("/api/agent/style").status_code == 403
     finally:
         with db.pool().connection() as conn:
-            conn.execute("UPDATE employees SET is_admin = true WHERE id = 'u1'")
+            conn.execute("INSERT INTO user_roles VALUES ('u1', 'ROLE-ADMIN')")
 
 
 def test_similar_prefers_matching_examples_and_system_prompt():

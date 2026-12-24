@@ -6,6 +6,7 @@ import PageHeader from '../../components/PageHeader.vue'
 import { itemRepo, orderRepo, poRepo, reqRepo, type Item } from '../../data'
 import { getInventoryReport } from '../../data/stats'
 import { vnd } from '../../format'
+import { hasFlag } from '../../session'
 import { toast } from '../../toast'
 
 const router = useRouter()
@@ -65,7 +66,7 @@ onMounted(load)
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
               <th class="px-3 2xl:px-4 py-3">Mã SKU</th><th class="px-3 2xl:px-4 py-3">Tên Vật Tư / Sản Phẩm</th><th class="px-3 2xl:px-4 py-3">Kho Lưu Trữ</th><th class="px-3 2xl:px-4 py-3">Tồn Thực Tế</th>
-              <th class="px-3 2xl:px-4 py-3">Ngưỡng An Toàn</th><th class="px-3 2xl:px-4 py-3">Đơn Giá Nhập</th><th class="px-3 2xl:px-4 py-3">Trạng Thái</th><th class="px-3 2xl:px-4 py-3 text-right">Thao Tác</th>
+              <th class="px-3 2xl:px-4 py-3">Ngưỡng An Toàn</th><th v-if="hasFlag('see_cost')" class="px-3 2xl:px-4 py-3">Đơn Giá Nhập</th><th class="px-3 2xl:px-4 py-3">Trạng Thái</th><th class="px-3 2xl:px-4 py-3 text-right">Thao Tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
@@ -76,7 +77,7 @@ onMounted(load)
               <td data-label="Kho Lưu Trữ" class="px-3 2xl:px-4 py-3.5">{{ i.warehouse }}</td>
               <td data-label="Tồn Thực Tế" class="px-3 2xl:px-4 py-3.5 font-bold">{{ i.qty }} {{ i.unit }}</td>
               <td data-label="Ngưỡng An Toàn" class="px-3 2xl:px-4 py-3.5">{{ i.min_qty }} {{ i.unit }}</td>
-              <td data-label="Đơn Giá Nhập" class="px-3 2xl:px-4 py-3.5">{{ vnd(i.cost) }}</td>
+              <td v-if="hasFlag('see_cost')" data-label="Đơn Giá Nhập" class="px-3 2xl:px-4 py-3.5">{{ vnd(i.cost) }}</td>
               <td data-label="Trạng Thái" class="px-3 2xl:px-4 py-3.5">
                 <span v-if="i.qty < i.min_qty" class="status text-rose-700">Sắp Hết Tồn Kho</span>
                 <span v-else class="status text-emerald-700">Tồn Kho Dồi Dào</span>

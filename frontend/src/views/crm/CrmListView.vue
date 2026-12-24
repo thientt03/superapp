@@ -13,7 +13,7 @@ const config: CrudConfig<Customer> = {
     { key: 'name', label: 'Tên Khách Hàng / Công Ty' },
     { key: 'tax_code', label: 'MST' },
     { key: 'rep', label: 'Người Đại Diện' },
-    { key: 'phone', label: 'Liên Hệ' },
+    { key: 'phone', label: 'Liên Hệ', flag: 'see_customer_contact' },
     { key: 'industry', label: 'Lĩnh Vực' },
     {
       key: 'tier', label: 'Hạng Thẻ', format: 'badge',

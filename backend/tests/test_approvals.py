@@ -68,16 +68,16 @@ def test_types_and_put_flow(who):
     assert client.put(url, json={"approver_ids": []}).json()["steps"] == []
     # không phải admin: 403 đứng trước 404
     with db.pool().connection() as conn:
-        conn.execute("UPDATE employees SET is_admin = false WHERE id = 'u1'")
+        conn.execute("DELETE FROM user_roles WHERE employee_id = 'u1'")
     try:
         assert client.get("/api/approval-types").json()["can_edit"] is False
         for code in ("khac", "zzz"):
             r = client.put(f"/api/approval-types/{code}/steps", json={"approver_ids": []})
             assert r.status_code == 403
-            assert r.json() == {"detail": "Chỉ quản trị viên được sửa cấu hình phê duyệt"}
+            assert r.json() == {"detail": "Bạn không có quyền sửa cấu hình phê duyệt"}
     finally:
         with db.pool().connection() as conn:
-            conn.execute("UPDATE employees SET is_admin = true WHERE id = 'u1'")
+            conn.execute("INSERT INTO user_roles VALUES ('u1', 'ROLE-ADMIN')")
 
 
 def test_create_validation_and_snapshot(who):

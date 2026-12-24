@@ -463,3 +463,110 @@ class SiteAssignmentCreate(BaseModel):
         if self.start_time is not None and self.end_time <= self.start_time:
             raise ValueError("Giờ ra phải sau giờ vào")
         return self
+
+
+# ---------- Phân quyền & tài khoản ----------
+
+RoleId = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^ROLE-[A-Z0-9-]{1,40}$")]
+EmpId = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+
+
+class RoleOut(BaseModel):
+    id: str
+    name: str
+    description: str
+    is_system: bool
+    user_count: int
+
+
+class RoleCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: RoleId | None = None
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
+
+
+class RoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)] | None = None
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None
+
+
+class MatrixIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    screens: dict[Annotated[str, StringConstraints(max_length=100)], list[Literal["view", "create", "edit", "delete", "approve", "export"]]] = Field(max_length=200)
+    scopes: dict[str, Literal["own", "department", "branch", "all"]] = Field(default_factory=dict, max_length=20)
+    flags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class AuditEntry(BaseModel):
+    action: str
+    detail: dict
+    at: datetime
+    actor_name: str | None
+
+
+class MatrixOut(BaseModel):
+    role: RoleOut
+    screens: dict[str, list[str]]
+    scopes: dict[str, str]
+    flags: list[str]
+    audit: list[AuditEntry]
+
+
+class MyPermissions(BaseModel):
+    admin: bool
+    screens: dict[str, list[str]]
+    scopes: dict[str, str]
+    flags: list[str]
+
+
+class BranchOut(BaseModel):
+    code: str
+    name: str
+    address: str
+
+
+class DepartmentOut(BaseModel):
+    code: str
+    name: str
+    branch_code: str
+    branch_name: str
+    parent_code: str | None
+
+
+Username = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{3,50}$")]
+Password = Annotated[str, Field(min_length=6, max_length=128)]
+
+
+class AccountOut(BaseModel):
+    id: str
+    full_name: str
+    username: str
+    active: bool
+    department_code: str | None
+    department_name: str | None
+    branch_code: str | None
+    branch_name: str | None
+    role_ids: list[str]
+
+
+class AccountCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: EmpId | None = None
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    username: Username
+    password: Password
+    department_code: str | None = None
+    role_ids: list[RoleId] = Field(default_factory=list, max_length=20)
+    active: StrictBool = True
+
+
+class AccountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    username: Username | None = None
+    password: Password | None = None  # để trống = giữ mật khẩu cũ
+    department_code: str | None = None
+    role_ids: list[RoleId] | None = Field(default=None, max_length=20)
+    active: StrictBool | None = None

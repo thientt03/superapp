@@ -9,11 +9,12 @@ export interface Column<T> {
   unitKey?: keyof T & string // nối thêm đơn vị, vd 12 Tấm
   value?: (row: T) => string | number // giá trị tính từ cả dòng (thay cho row[key])
   text?: (row: T) => string // nội dung hiển thị của badge (mặc định lấy nhãn trong badge)
+  flag?: string // cột nhạy cảm: chỉ hiện khi nhóm quyền bật công tắc này (vd see_salary)
 }
 export type Option = { value: string; label: string }
 export interface Field<T> {
   key: keyof T & string; label: string
-  type: 'text' | 'number' | 'date' | 'select' | 'textarea' | 'checks'
+  type: 'text' | 'number' | 'date' | 'select' | 'textarea' | 'checks' | 'password'
   required?: boolean; min?: number
   options?: Option[] | ((form: Record<string, string>) => Option[]) // dạng hàm: tính lại theo form đang nhập
   searchable?: string // danh sách dài (nhân viên...): hiện 5 mục + "Xem thêm" mở hộp tìm; giá trị là tiêu đề hộp tìm
@@ -38,9 +39,10 @@ export interface CrudConfig<T extends Entity> {
 </script>
 
 <script setup lang="ts" generic="T extends Entity">
-import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RepoError } from '../data/repository'
+import { can, hasFlag } from '../session'
 import { date, vnd } from '../format'
 import { toast } from '../toast'
 import FormModal from './FormModal.vue'
@@ -52,6 +54,9 @@ const emit = defineEmits<{ changed: [] }>()
 defineSlots<{ top?(p: { rows: T[]; reload: () => Promise<void> }): unknown; header?(p: { reload: () => Promise<void> }): unknown; actions?(p: { row: T; reload: () => Promise<void> }): unknown }>()
 const route = useRoute()
 const router = useRouter()
+// quyền theo màn đang mở (route có thể không có khi test mount trực tiếp)
+const allowed = (a: 'create' | 'edit' | 'delete') => can(route?.path ?? '', a)
+const columns = computed(() => props.config.columns.filter((c) => !c.flag || hasFlag(c.flag)))
 
 const rows = ref<T[]>([]) as { value: T[] }
 const search = ref('')
@@ -174,7 +179,7 @@ onUnmounted(() => clearTimeout(debounce))
     <PageHeader :title="config.title" :subtitle="config.subtitle">
       <slot name="header" :reload="load" />
       <span class="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-full font-bold text-xs" data-testid="count">{{ rows.length }}{{ config.countLabel ? ` ${config.countLabel}` : '' }}</span>
-      <button type="button" class="text-white px-4 py-2 rounded-xl font-semibold text-xs flex items-center shadow-sm" :class="ACCENT[config.accent ?? 'brand']" @click="openForm()">
+      <button v-if="allowed('create')" type="button" class="text-white px-4 py-2 rounded-xl font-semibold text-xs flex items-center shadow-sm" :class="ACCENT[config.accent ?? 'brand']" @click="openForm()">
         <i class="fa-solid fa-plus mr-1.5"></i>{{ config.createLabel }}
       </button>
     </PageHeader>
@@ -219,8 +224,8 @@ onUnmounted(() => clearTimeout(debounce))
           <h4 class="font-bold text-slate-800">{{ r[config.card.title] }}</h4>
           <p class="text-xs text-slate-500">{{ r[config.card.desc] }}</p>
           <div class="pt-2 space-x-1.5">
-            <button type="button" :aria-label="`Sửa ${r.code}`" class="act bg-white hover:bg-slate-100 border border-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
-            <button type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
+            <button v-if="allowed('edit')" type="button" :aria-label="`Sửa ${r.code}`" class="act bg-white hover:bg-slate-100 border border-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
+            <button v-if="allowed('delete')" type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
           </div>
         </article>
       </div>
@@ -229,23 +234,23 @@ onUnmounted(() => clearTimeout(debounce))
           <thead class="whitespace-nowrap bg-slate-50 text-slate-500 font-semibold uppercase border-b border-slate-100">
             <tr>
               <th class="px-2.5 2xl:px-4 py-3">Mã</th>
-              <th v-for="(c, i) in config.columns" :key="c.key + i" class="px-2.5 2xl:px-4 py-3">{{ c.label }}</th>
+              <th v-for="(c, i) in columns" :key="c.key + i" class="px-2.5 2xl:px-4 py-3">{{ c.label }}</th>
               <th class="px-2.5 2xl:px-4 py-3 text-right bg-slate-50 md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]">Thao tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 font-medium">
-            <tr v-if="!rows.length"><td :colspan="config.columns.length + 2" class="px-2.5 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
+            <tr v-if="!rows.length"><td :colspan="columns.length + 2" class="px-2.5 2xl:px-4 py-8 text-center text-slate-400">Không có dữ liệu</td></tr>
             <tr v-for="r in rows" :key="r.id" class="group hover:bg-slate-50" :class="config.rowClass?.(r)">
               <td data-label="Mã" class="px-2.5 2xl:px-4 py-3.5 font-bold text-brand-600">{{ r.code }}</td>
-              <td v-for="(c, i) in config.columns" :key="c.key + i" :data-label="c.label" class="px-2.5 2xl:px-4 py-3.5" :class="c.format ? 'whitespace-nowrap' : 'md:min-w-[8rem]'">
+              <td v-for="(c, i) in columns" :key="c.key + i" :data-label="c.label" class="px-2.5 2xl:px-4 py-3.5" :class="c.format ? 'whitespace-nowrap' : 'md:min-w-[8rem]'">
                 <span v-if="c.format === 'badge'" class="status" :class="c.badge?.[String(rawOf(r, c))]?.cls ?? 'bg-slate-100 text-slate-700'">{{ cell(r, c) }}</span>
                 <template v-else>{{ cell(r, c) }}</template>
               </td>
               <td data-label="" class="px-2.5 2xl:px-4 py-3.5 md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.15)]" :class="config.rowClass?.(r) || 'bg-white group-hover:bg-slate-50'">
                 <div class="flex justify-end gap-1.5 whitespace-nowrap">
                 <slot name="actions" :row="r" :reload="load" />
-                <button type="button" :aria-label="`Sửa ${r.code}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
-                <button type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
+                <button v-if="allowed('edit')" type="button" :aria-label="`Sửa ${r.code}`" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Sửa" @click="openForm(r)"><i class="fa-solid fa-pen" aria-hidden="true"></i><span class="sr-only">Sửa</span></button>
+                <button v-if="allowed('delete')" type="button" :aria-label="`Xóa ${r.code}`" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Xóa" @click="remove(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i><span class="sr-only">Xóa</span></button>
                 </div>
               </td>
             </tr>

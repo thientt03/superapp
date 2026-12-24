@@ -4,7 +4,7 @@ import os
 from datetime import date
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, attendance, auth, db, inbox, maps, notifications, store, tasks
+from app import accounts, approvals, attendance, auth, db, inbox, maps, notifications, rbac, store, tasks
 from app.agent import llm, style
 from app.schemas import (
     ApprovalApprove,
@@ -37,6 +37,18 @@ from app.schemas import (
     StyleImport,
     StyleImportResult,
     StyleInfo,
+    AccountCreate,
+    AccountOut,
+    AccountUpdate,
+    BranchOut,
+    DepartmentOut,
+    MatrixIn,
+    MatrixOut,
+    MyPermissions,
+    RoleCreate,
+    RoleOut,
+    RoleUpdate,
+    User,
     ReplyCreate,
     SimulateIncoming,
     AttendanceDay,
@@ -106,9 +118,22 @@ def current_token(
 
 def current_user(token: str = Depends(current_token)) -> str:
     user = auth.user_for_token(token)
-    if user is None:  # token hết hạn/logout giữa hai lần tra
+    if user is None or not accounts.is_active(user):  # token hết hạn/logout giữa hai lần tra, hoặc tài khoản bị khoá
         raise _unauthorized()
     return user
+
+
+def need(screen: str, action: str = "view"):
+    """Dependency: người gọi phải có quyền (màn hình, hành động)."""
+    def dep(user_id: str = Depends(current_user)) -> str:
+        rbac.perms(user_id).require(screen, action)
+        return user_id
+    return dep
+
+
+@app.exception_handler(rbac.Forbidden)
+def _forbidden(request: Request, e: rbac.Forbidden):
+    return JSONResponse({"detail": str(e)}, status_code=403)
 
 
 NOT_FOUND = "Không tìm thấy công việc"
@@ -141,6 +166,10 @@ def logout(token: str = Depends(current_token)):
 @app.get("/api/dashboard", response_model=Dashboard)
 def dashboard(user_id: str = Depends(current_user)):
     d = store.get_dashboard(attendance.today(user_id))
+    with db.pool().connection() as conn:
+        u = conn.execute("SELECT id, full_name, avatar_url FROM employees WHERE id = %s", (user_id,)).fetchone()
+    if u:
+        d.user = User(**u)
     d.my_task = tasks.my_task(user_id)
     d.pending_approval_count = approvals.pending_count(user_id)
     d.notifications.unread_count = notifications.unread_count(user_id)
@@ -297,7 +326,7 @@ def employees():
     return tasks.list_employees()
 
 
-@app.get("/api/tasks", response_model=TaskPage)
+@app.get("/api/tasks", response_model=TaskPage, dependencies=[Depends(need("/tasks", "view"))])
 def list_tasks(
     scope: Literal["assigned_to_me", "assigned_by_me"] = "assigned_to_me",
     status: Status | None = None,
@@ -311,7 +340,7 @@ def list_tasks(
         raise HTTPException(422, "Cursor không hợp lệ")
 
 
-@app.get("/api/tasks/{task_id}", response_model=Task)
+@app.get("/api/tasks/{task_id}", response_model=Task, dependencies=[Depends(need("/tasks", "view"))])
 def get_task(task_id: int, user_id: str = Depends(current_user)):
     try:
         return tasks.get_task(user_id, task_id)
@@ -319,7 +348,7 @@ def get_task(task_id: int, user_id: str = Depends(current_user)):
         raise HTTPException(404, NOT_FOUND)
 
 
-@app.post("/api/tasks", response_model=Task, status_code=201)
+@app.post("/api/tasks", response_model=Task, status_code=201, dependencies=[Depends(need("/tasks", "create"))])
 def create_task(body: TaskCreate, user_id: str = Depends(current_user)):
     try:
         return tasks.create_task(user_id, body)
@@ -327,7 +356,7 @@ def create_task(body: TaskCreate, user_id: str = Depends(current_user)):
         raise HTTPException(422, "Người được giao không tồn tại")
 
 
-@app.patch("/api/tasks/{task_id}", response_model=Task)
+@app.patch("/api/tasks/{task_id}", response_model=Task, dependencies=[Depends(need("/tasks", "edit"))])
 def update_task(task_id: int, body: TaskUpdate, user_id: str = Depends(current_user)):
     if not body.model_fields_set:
         raise HTTPException(422, "Không có trường nào để cập nhật")
@@ -341,7 +370,7 @@ def update_task(task_id: int, body: TaskUpdate, user_id: str = Depends(current_u
         raise HTTPException(422, "Người được giao không tồn tại")
 
 
-@app.delete("/api/tasks/{task_id}", status_code=204)
+@app.delete("/api/tasks/{task_id}", status_code=204, dependencies=[Depends(need("/tasks", "delete"))])
 def delete_task(task_id: int, user_id: str = Depends(current_user)):
     try:
         tasks.delete_task(user_id, task_id)
@@ -369,7 +398,7 @@ def update_approval_flow(code: str, body: FlowUpdate, user_id: str = Depends(cur
         raise HTTPException(422, str(e))
 
 
-@app.get("/api/approvals", response_model=ApprovalPage)
+@app.get("/api/approvals", response_model=ApprovalPage, dependencies=[Depends(need("/approvals", "view"))])
 def list_approvals(
     scope: Literal["to_approve", "submitted"] = "to_approve",
     status: ApprovalStatus | None = None,
@@ -385,7 +414,7 @@ def list_approvals(
         raise HTTPException(422, str(e))
 
 
-@app.get("/api/approvals/{request_id}", response_model=ApprovalRequest)
+@app.get("/api/approvals/{request_id}", response_model=ApprovalRequest, dependencies=[Depends(need("/approvals", "view"))])
 def get_approval(request_id: int, user_id: str = Depends(current_user)):
     try:
         return approvals.get_request(user_id, request_id)
@@ -393,7 +422,7 @@ def get_approval(request_id: int, user_id: str = Depends(current_user)):
         raise HTTPException(404, APPROVAL_NOT_FOUND)
 
 
-@app.post("/api/approvals", response_model=ApprovalRequest, status_code=201)
+@app.post("/api/approvals", response_model=ApprovalRequest, status_code=201, dependencies=[Depends(need("/approvals", "create"))])
 def create_approval(body: ApprovalCreate, user_id: str = Depends(current_user)):
     try:
         return approvals.create_request(user_id, body)
@@ -412,12 +441,12 @@ def _act(fn, *args):
         raise HTTPException(403, str(e))
 
 
-@app.post("/api/approvals/{request_id}/approve", response_model=ApprovalRequest)
+@app.post("/api/approvals/{request_id}/approve", response_model=ApprovalRequest, dependencies=[Depends(need("/approvals", "approve"))])
 def approve_approval(request_id: int, body: ApprovalApprove, user_id: str = Depends(current_user)):
     return _act(approvals.approve, user_id, request_id, body.comment)
 
 
-@app.post("/api/approvals/{request_id}/reject", response_model=ApprovalRequest)
+@app.post("/api/approvals/{request_id}/reject", response_model=ApprovalRequest, dependencies=[Depends(need("/approvals", "approve"))])
 def reject_approval(request_id: int, body: ApprovalReject, user_id: str = Depends(current_user)):
     return _act(approvals.reject, user_id, request_id, body.comment)
 
@@ -458,40 +487,37 @@ def inbox_conversations(
     return inbox.list_conversations(user_id, channel, status, mine)
 
 
-@app.get("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
-def inbox_conversation(conv_id: int):
+@app.get("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail)
+def inbox_conversation(conv_id: int, user_id: str = Depends(current_user)):
+    _inbox(inbox.guard, user_id, "view", conv_id)
     return _inbox(inbox.get_conversation, conv_id)
 
 
 @app.post("/api/inbox/conversations/{conv_id}/messages", response_model=ConversationDetail, status_code=201)
 def inbox_reply(conv_id: int, body: ReplyCreate, user_id: str = Depends(current_user)):
+    _inbox(inbox.guard, user_id, "edit", conv_id)
     return _inbox(inbox.reply, user_id, conv_id, body.body)
 
 
 @app.patch("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail, dependencies=[Depends(current_token)])
 def inbox_update(conv_id: int, body: ConversationUpdate, user_id: str = Depends(current_user)):
+    _inbox(inbox.guard, user_id, "edit", conv_id)
     return _inbox(inbox.update, user_id, conv_id, body)
 
 
 @app.post("/api/inbox/drafts/{draft_id}/approve", response_model=ConversationDetail)
 def inbox_draft_approve(draft_id: int, body: DraftApprove, user_id: str = Depends(current_user)):
+    _inbox(inbox.guard, user_id, "approve", None, draft_id)
     return _inbox(inbox.approve_draft, user_id, draft_id, body.body)
 
 
 @app.post("/api/inbox/drafts/{draft_id}/reject", response_model=ConversationDetail)
 def inbox_draft_reject(draft_id: int, user_id: str = Depends(current_user)):
+    _inbox(inbox.guard, user_id, "approve", None, draft_id)
     return _inbox(inbox.reject_draft, user_id, draft_id)
 
 
 # ---------- Agent: học văn phong (chỉ admin) ----------
-
-
-def admin_user(user_id: str = Depends(current_user)) -> str:
-    with db.pool().connection() as conn:
-        r = conn.execute("SELECT is_admin FROM employees WHERE id = %s", (user_id,)).fetchone()
-    if not (r and r["is_admin"]):
-        raise HTTPException(403, "Chỉ quản trị viên được cấu hình agent")
-    return user_id
 
 
 def _style(fn, *args):
@@ -503,36 +529,122 @@ def _style(fn, *args):
         raise HTTPException(502, str(e))
 
 
-@app.get("/api/agent/style", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+@app.get("/api/agent/style", response_model=StyleInfo, dependencies=[Depends(need("/settings/agent"))])
 def agent_style():
     return style.info()
 
 
-@app.post("/api/agent/style/import", response_model=StyleImportResult, dependencies=[Depends(admin_user)])
+@app.post("/api/agent/style/import", response_model=StyleImportResult, dependencies=[Depends(need("/settings/agent", "edit"))])
 def agent_style_import(body: StyleImport):
     return _style(style.import_history, body.format, body.content, body.staff_names, body.dry_run)
 
 
-@app.put("/api/agent/style/guide", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+@app.put("/api/agent/style/guide", response_model=StyleInfo, dependencies=[Depends(need("/settings/agent", "edit"))])
 def agent_style_guide(body: StyleGuide):
     style.save_guide(body.style_guide)
     return style.info()
 
 
-@app.post("/api/agent/style/guide/draft", response_model=StyleGuide, dependencies=[Depends(admin_user)])
+@app.post("/api/agent/style/guide/draft", response_model=StyleGuide, dependencies=[Depends(need("/settings/agent", "edit"))])
 def agent_style_guide_draft():
     return StyleGuide(style_guide=_style(style.draft_guide))
 
 
-@app.delete("/api/agent/style/examples", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+@app.delete("/api/agent/style/examples", response_model=StyleInfo, dependencies=[Depends(need("/settings/agent", "edit"))])
 def agent_style_clear():
     style.clear_imported()
     return style.info()
 
 
-@app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(current_token)])
+@app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(need("/crm/inbox", "edit"))])
 def inbox_simulate(body: SimulateIncoming):
     return _inbox(inbox.simulate, body.channel, body.customer_name, body.body)
+
+
+# ---------- Phân quyền, tài khoản, tổ chức ----------
+
+
+def _rbac(fn, *args):
+    try:
+        return fn(*args)
+    except rbac.NotFound:
+        raise HTTPException(404, "Không tìm thấy")
+    except rbac.Invalid as e:
+        raise HTTPException(422, str(e))
+    except rbac.Conflict as e:
+        raise HTTPException(409, str(e))
+
+
+@app.get("/api/me/permissions", response_model=MyPermissions)
+def my_permissions(user_id: str = Depends(current_user)):
+    return rbac.perms(user_id).out()
+
+
+@app.get("/api/permissions/catalog", dependencies=[Depends(need("/settings/roles"))])
+def permission_catalog():
+    return rbac.catalog()
+
+
+@app.get("/api/roles", response_model=list[RoleOut], dependencies=[Depends(need("/settings/roles"))])
+def roles_list():
+    return rbac.list_roles()
+
+
+@app.post("/api/roles", response_model=RoleOut, status_code=201)
+def roles_create(body: RoleCreate, user_id: str = Depends(need("/settings/roles", "create"))):
+    return _rbac(rbac.create_role, user_id, body.id, body.name, body.description)
+
+
+@app.patch("/api/roles/{role_id}", response_model=RoleOut)
+def roles_update(role_id: str, body: RoleUpdate, user_id: str = Depends(need("/settings/roles", "edit"))):
+    return _rbac(rbac.update_role, user_id, role_id, body.name, body.description)
+
+
+@app.delete("/api/roles/{role_id}", status_code=204)
+def roles_delete(role_id: str, user_id: str = Depends(need("/settings/roles", "delete"))):
+    _rbac(rbac.delete_role, user_id, role_id)
+    return Response(status_code=204)
+
+
+@app.get("/api/roles/{role_id}/permissions", response_model=MatrixOut, dependencies=[Depends(need("/settings/roles"))])
+def roles_matrix(role_id: str):
+    return _rbac(rbac.get_matrix, role_id)
+
+
+@app.put("/api/roles/{role_id}/permissions", response_model=MatrixOut)
+def roles_matrix_save(role_id: str, body: MatrixIn, user_id: str = Depends(need("/settings/roles", "edit"))):
+    return _rbac(rbac.save_matrix, user_id, role_id, body.screens, body.scopes, body.flags)
+
+
+@app.get("/api/org/branches", response_model=list[BranchOut], dependencies=[Depends(current_token)])
+def org_branches():
+    return accounts.branches()
+
+
+@app.get("/api/org/departments", response_model=list[DepartmentOut], dependencies=[Depends(current_token)])
+def org_departments():
+    return accounts.departments()
+
+
+@app.get("/api/accounts", response_model=list[AccountOut], dependencies=[Depends(need("/settings/users"))])
+def accounts_list():
+    return accounts.list_accounts()
+
+
+@app.post("/api/accounts", response_model=AccountOut, status_code=201, dependencies=[Depends(need("/settings/users", "create"))])
+def accounts_create(body: AccountCreate):
+    return _rbac(accounts.create_account, body)
+
+
+@app.patch("/api/accounts/{emp_id}", response_model=AccountOut, dependencies=[Depends(need("/settings/users", "edit"))])
+def accounts_update(emp_id: str, body: AccountUpdate):
+    return _rbac(accounts.update_account, emp_id, body)
+
+
+@app.delete("/api/accounts/{emp_id}", status_code=204, dependencies=[Depends(need("/settings/users", "delete"))])
+def accounts_delete(emp_id: str):
+    _rbac(accounts.delete_account, emp_id)
+    return Response(status_code=204)
 
 
 MAX_WEBHOOK_BYTES = 256 * 1024

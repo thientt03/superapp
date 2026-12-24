@@ -54,7 +54,8 @@ def test_all_endpoints_require_token():
 
 def test_employees():
     r = client.get("/api/employees")
-    assert [e["id"] for e in r.json()] == ["u1", "u2", "u3", "u4"]
+    ids = [e["id"] for e in r.json()]
+    assert {"u1", "u2", "u3", "u4"} <= set(ids) and len(ids) == 24
 
 
 def test_create_defaults():

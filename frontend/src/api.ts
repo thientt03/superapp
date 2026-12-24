@@ -415,3 +415,63 @@ export async function logout(): Promise<void> {
   }
   clearToken()
 }
+
+// ---------- Phân quyền, tài khoản, tổ chức ----------
+export type PermAction = 'view' | 'create' | 'edit' | 'delete' | 'approve' | 'export'
+export type DataScope = 'own' | 'department' | 'branch' | 'all'
+export interface MyPermissions {
+  admin: boolean
+  screens: Record<string, PermAction[]>
+  scopes: Record<string, DataScope>
+  flags: string[]
+}
+export interface PermCatalog {
+  actions: Record<PermAction, string>
+  modules: { key: string; label: string; scoped: boolean; screens: { path: string; label: string; actions: PermAction[] }[] }[]
+  scopes: Record<DataScope, string>
+  flags: Record<string, string>
+}
+export interface RoleOut { id: string; name: string; description: string; is_system: boolean; user_count: number }
+export interface RoleMatrix {
+  role: RoleOut
+  screens: Record<string, PermAction[]>
+  scopes: Record<string, DataScope>
+  flags: string[]
+  audit: { action: string; detail: Record<string, unknown>; at: string; actor_name: string | null }[]
+}
+export interface AccountOut {
+  id: string
+  full_name: string
+  username: string
+  active: boolean
+  department_code: string | null
+  department_name: string | null
+  branch_code: string | null
+  branch_name: string | null
+  role_ids: string[]
+}
+export interface AccountInput {
+  id?: string
+  full_name?: string
+  username?: string
+  password?: string
+  department_code?: string | null
+  role_ids?: string[]
+  active?: boolean
+}
+export interface OrgDepartment { code: string; name: string; branch_code: string; branch_name: string; parent_code: string | null }
+
+export const fetchMyPermissions = () => request<MyPermissions>('/api/me/permissions')
+export const fetchPermCatalog = () => request<PermCatalog>('/api/permissions/catalog')
+export const listRoles = () => request<RoleOut[]>('/api/roles')
+export const createRole = (b: { id?: string; name: string; description: string }) => request<RoleOut>('/api/roles', json('POST', b))
+export const updateRole = (id: string, b: { name?: string; description?: string }) => request<RoleOut>(`/api/roles/${encodeURIComponent(id)}`, json('PATCH', b))
+export const deleteRole = (id: string) => request<void>(`/api/roles/${encodeURIComponent(id)}`, json('DELETE'))
+export const getRoleMatrix = (id: string) => request<RoleMatrix>(`/api/roles/${encodeURIComponent(id)}/permissions`)
+export const saveRoleMatrix = (id: string, b: { screens: Record<string, PermAction[]>; scopes: Record<string, DataScope>; flags: string[] }) =>
+  request<RoleMatrix>(`/api/roles/${encodeURIComponent(id)}/permissions`, json('PUT', b))
+export const listAccounts = () => request<AccountOut[]>('/api/accounts')
+export const createAccount = (b: AccountInput) => request<AccountOut>('/api/accounts', json('POST', b))
+export const updateAccount = (id: string, b: AccountInput) => request<AccountOut>(`/api/accounts/${encodeURIComponent(id)}`, json('PATCH', b))
+export const deleteAccount = (id: string) => request<void>(`/api/accounts/${encodeURIComponent(id)}`, json('DELETE'))
+export const listOrgDepartments = () => request<OrgDepartment[]>('/api/org/departments')

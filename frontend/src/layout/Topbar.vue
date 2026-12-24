@@ -5,7 +5,7 @@ import { fetchNotifications, markAllNotificationsRead, markNotificationRead, typ
 import AiChatModal, { type ChatMessage } from '../components/AiChatModal.vue'
 import { dateTime, normalize } from '../format'
 import { LEAVES } from '../menu'
-import { attendance, pendingCount, unread } from '../session'
+import { attendance, can, pendingCount, unread } from '../session'
 
 const emit = defineEmits<{ menu: [] }>()
 const router = useRouter()
@@ -13,7 +13,7 @@ const router = useRouter()
 const query = ref('')
 const suggestions = computed(() => {
   const q = normalize(query.value.trim())
-  return q ? LEAVES.filter((l) => normalize(l.label).includes(q)).slice(0, 8) : []
+  return q ? LEAVES.filter((l) => can(l.path) && normalize(l.label).includes(q)).slice(0, 8) : []
 })
 function go(path: string) {
   query.value = ''

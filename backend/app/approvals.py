@@ -2,7 +2,7 @@ import base64
 import binascii
 import json
 
-from app import db, store
+from app import db, rbac, store
 from app.schemas import (
     ApprovalCreate,
     ApprovalPage,
@@ -153,15 +153,14 @@ def _types(conn, code: str | None = None) -> list[ApprovalType]:
 
 def list_types(user_id: str) -> ApprovalTypeList:
     with db.pool().connection() as conn:
-        admin = conn.execute("SELECT is_admin FROM employees WHERE id = %s", (user_id,)).fetchone()
-        return ApprovalTypeList(can_edit=bool(admin and admin["is_admin"]), items=_types(conn))
+        can = rbac.load(conn, user_id).can("/settings/approval-tree", "edit")
+        return ApprovalTypeList(can_edit=can, items=_types(conn))
 
 
 def update_flow(user_id: str, code: str, approver_ids: list[str]) -> ApprovalType:
     with db.pool().connection() as conn:
-        me = conn.execute("SELECT is_admin FROM employees WHERE id = %s", (user_id,)).fetchone()
-        if not (me and me["is_admin"]):
-            raise ApprovalForbidden("Chỉ quản trị viên được sửa cấu hình phê duyệt")
+        if not rbac.load(conn, user_id).can("/settings/approval-tree", "edit"):
+            raise ApprovalForbidden("Bạn không có quyền sửa cấu hình phê duyệt")
         # khoá dòng loại: tránh PUT chồng nhau và tạo yêu cầu đọc chuỗi nửa chừng
         if conn.execute("SELECT 1 FROM approval_doc_types WHERE code = %s FOR UPDATE", (code,)).fetchone() is None:
             raise DocTypeNotFound

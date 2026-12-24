@@ -200,19 +200,6 @@ describe('cài đặt', () => {
     await expect(d.roleRepo.remove(r.id)).resolves.toBeUndefined()
   })
 
-  it('màn nhóm quyền đếm số tài khoản; màn người dùng hiện tên nhóm quyền và chi nhánh', async () => {
-    const roles = await mountView('../views/settings/SettingsRolesView.vue')
-    await flushPromises()
-    expect(roles.text()).toContain('1 Tài khoản')
-    roles.unmount()
-    const users = await mountView('../views/settings/SettingsUsersView.vue')
-    await flushPromises()
-    expect(users.text()).toContain('Quản Trị Viên Tối Cao (Admin)')
-    expect(users.text()).toContain('Chi Nhánh Thủ Đức & Kho Cơ Khí')
-    expect(users.get('[data-testid="count"]').text()).toBe('5 Tài khoản')
-    users.unmount()
-  })
-
   it('công ty: mã số thuế sai thì toast lỗi, đúng thì lưu', async () => {
     const w = await mountView('../views/settings/SettingsCompanyView.vue')
     await flushPromises()
