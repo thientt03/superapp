@@ -38,6 +38,8 @@ const log = (...a) => console.log(new Date().toISOString(), ...a)
 let api = null
 let session = null // { imei, userAgent }: cố định từ lần quét QR
 let qrRunning = false
+// "My Documents" (Cloud của tôi): chat với chính mình, hay chứa mật khẩu/khoá; không bao giờ đưa về ERP
+let selfThreads = new Set()
 
 function setState(state, error = null) {
   Object.assign(st, { state, error })
@@ -107,6 +109,9 @@ function loginQR() {
 }
 
 async function afterLogin() {
+  const ctx = api.getContext()
+  selfThreads = new Set([api.getOwnId(), ctx.loginInfo?.send2me_id].filter(Boolean).map(String))
+  log('bỏ qua hội thoại với chính mình:', [...selfThreads].join(', '))
   try {
     const me = await api.fetchAccountInfo()
     st.account_name = me?.profile?.displayName || me?.profile?.zaloName || st.account_name
@@ -267,6 +272,7 @@ const outbox = []
 let flushing = false
 
 function push(ev) {
+  if (!ev.is_group && selfThreads.has(ev.thread_id)) return
   outbox.push(ev)
   if (outbox.length > 20000) outbox.splice(0, outbox.length - 20000)
   flush()
