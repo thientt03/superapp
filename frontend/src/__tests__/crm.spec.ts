@@ -56,6 +56,30 @@ describe('CRM kanban', () => {
   })
 })
 
+describe('CRM kanban: trạng thái', () => {
+  it('nút đầu trang thêm trạng thái mới (cột mới cuối quy trình); + ở cột thêm cơ hội vào đúng cột', async () => {
+    const w = mount(CrmKanbanView, { attachTo: document.body })
+    await flushPromises()
+    const header = w.findAll('button').find((b) => b.text().includes('Thêm Trạng Thái'))!
+    await header.trigger('click')
+    const name = document.body.querySelector<HTMLInputElement>('#st-name')!
+    name.value = 'thương lượng'
+    name.dispatchEvent(new Event('input'))
+    document.body.querySelector('form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(document.body.querySelector('[role="alert"]')!.textContent).toBe('Trạng thái đã tồn tại')
+    name.value = 'Đang khảo sát'
+    name.dispatchEvent(new Event('input'))
+    document.body.querySelector('form')!.dispatchEvent(new Event('submit'))
+    await flushPromises()
+    expect(w.findAll('section[data-stage]').map((x) => x.attributes('aria-label')).at(-1)).toBe('5. Đang khảo sát')
+
+    await w.get('[aria-label="Thêm cơ hội vào 5. Đang khảo sát"]').trigger('click')
+    expect(document.body.querySelector<HTMLSelectElement>('#o-stage')!.value).toBe('5')
+    w.unmount()
+  })
+})
+
 describe('CRM khác', () => {
   it('?new=1 ở /crm/list mở modal tạo khách hàng', async () => {
     const w = mount(CrmListView, { attachTo: document.body, global: { plugins: [await testRouter('/crm/list?new=1')] } })

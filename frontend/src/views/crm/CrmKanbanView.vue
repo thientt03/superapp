@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
-import { opportunityRepo, RepoError, STAGES, type Opportunity } from '../../data'
+import { addStage, opportunityRepo, RepoError, STAGES, type Opportunity } from '../../data'
 import { vnd } from '../../format'
 import { toast } from '../../toast'
 
@@ -59,6 +59,18 @@ async function remove(o: Opportunity) {
   await load()
 }
 
+const stageForm = reactive({ open: false, name: '', error: '' })
+function saveStage() {
+  try {
+    const s = addStage(stageForm.name)
+    stageForm.open = false
+    toast(`Đã thêm trạng thái ${s.label}`)
+  } catch (e) {
+    if (e instanceof RepoError) stageForm.error = e.message
+    else throw e
+  }
+}
+
 onMounted(load)
 const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500'
 </script>
@@ -66,12 +78,12 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
 <template>
   <div class="space-y-6">
     <PageHeader title="Cơ Hội" subtitle="Quản lý quy trình đàm phán và cơ hội kinh doanh.">
-      <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="openForm()">
-        <i class="fa-solid fa-plus mr-1.5"></i>Thêm Cơ Hội
+      <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="Object.assign(stageForm, { open: true, name: '', error: '' })">
+        <i class="fa-solid fa-plus mr-1.5"></i>Thêm Trạng Thái
       </button>
     </PageHeader>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 pb-2">
+    <div class="grid grid-cols-1 sm:grid-cols-none sm:grid-flow-col sm:auto-cols-[minmax(16rem,1fr)] gap-4 pb-2 overflow-x-auto">
       <section
         v-for="s in STAGES"
         :key="s.value"
@@ -114,6 +126,15 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
         </div>
       </section>
     </div>
+
+    <FormModal v-if="stageForm.open" title="Thêm Trạng Thái" @close="stageForm.open = false" @submit="saveStage">
+      <div>
+        <label for="st-name" class="block text-xs font-semibold text-slate-600 mb-1">Tên trạng thái *</label>
+        <input id="st-name" v-model="stageForm.name" type="text" maxlength="60" placeholder="VD: Đang khảo sát" :class="inp" />
+      </div>
+      <p class="text-[11px] text-slate-500">Trạng thái mới được thêm vào cuối quy trình. Bấm + ở mỗi cột để thêm cơ hội vào trạng thái đó.</p>
+      <p v-if="stageForm.error" role="alert" class="text-xs text-rose-600">{{ stageForm.error }}</p>
+    </FormModal>
 
     <FormModal v-if="open" :title="title" @close="open = false" @submit="save">
       <div>

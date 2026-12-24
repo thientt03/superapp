@@ -1,4 +1,5 @@
-import { createMemoryRepo, type Entity } from './repository'
+import { reactive } from 'vue'
+import { createMemoryRepo, RepoError, type Entity } from './repository'
 
 export interface Opportunity extends Entity { title: string; customer: string; value: number; owner: string; stage: string; age: string }
 export interface Customer extends Entity { name: string; tax_code: string; rep: string; phone: string; email: string; industry: string; tier: string; revenue: number }
@@ -6,12 +7,24 @@ export interface SegmentRule extends Entity { tier: string; condition: string; a
 export interface Activity extends Entity { title: string; customer: string; date: string; time: string; location: string }
 export interface Ticket extends Entity { title: string; detail: string; customer: string; phone: string; channel: string; priority: string; status: string; sla: string; owner: string }
 
-export const STAGES = [
+export interface Stage { value: string; label: string; dot: string }
+// shortcut: dữ liệu giả ở frontend, mất khi tải lại trang; chuyển lên backend khi CRM có API thật
+export const STAGES: Stage[] = reactive([
   { value: '1', label: '1. Mới tiếp cận', dot: 'bg-blue-500' },
   { value: '2', label: '2. Đã gửi báo giá', dot: 'bg-amber-500' },
   { value: '3', label: '3. Thương lượng', dot: 'bg-purple-500' },
   { value: '4', label: '4. Chốt hợp đồng', dot: 'bg-emerald-500' },
-]
+])
+const DOTS = ['bg-blue-500', 'bg-amber-500', 'bg-purple-500', 'bg-emerald-500', 'bg-rose-500', 'bg-cyan-500', 'bg-slate-500']
+
+export function addStage(name: string): Stage {
+  const n = name.trim()
+  if (!n) throw new RepoError('Tên trạng thái là bắt buộc')
+  if (STAGES.some((s) => s.label.replace(/^\d+\.\s*/, '').toLowerCase() === n.toLowerCase())) throw new RepoError('Trạng thái đã tồn tại')
+  const stage = { value: String(Math.max(0, ...STAGES.map((s) => Number(s.value))) + 1), label: `${STAGES.length + 1}. ${n}`, dot: DOTS[STAGES.length % DOTS.length]! }
+  STAGES.push(stage)
+  return stage
+}
 
 const opportunities: Opportunity[] = [
   { id: '1', code: 'CH-0001', title: 'Dự án Cung cấp Nội thất Vp', customer: 'Tập đoàn ABC', value: 120_000_000, owner: 'Lê Văn Tùng', stage: '1', age: '2 ngày trước' },
