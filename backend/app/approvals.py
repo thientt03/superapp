@@ -129,7 +129,7 @@ def _types(conn, code: str | None = None) -> list[ApprovalType]:
         "SELECT * FROM approval_doc_types WHERE %s::text IS NULL OR code = %s ORDER BY sort_order", (code, code)
     ).fetchall()
     flow = conn.execute(
-        "SELECT f.doc_type, f.level, e.id, e.full_name, e.avatar_url FROM approval_flow_steps f"
+        "SELECT f.doc_type, f.level, f.max_amount, e.id, e.full_name, e.avatar_url FROM approval_flow_steps f"
         " JOIN employees e ON e.id = f.approver_id ORDER BY f.doc_type, f.level"
     ).fetchall()
     return [
@@ -142,6 +142,7 @@ def _types(conn, code: str | None = None) -> list[ApprovalType]:
                 FlowStep(
                     level=f["level"],
                     approver=Employee(id=f["id"], full_name=f["full_name"], avatar_url=f["avatar_url"]),
+                    max_amount=f["max_amount"],
                 )
                 for f in flow
                 if f["doc_type"] == t["code"]
@@ -157,22 +158,43 @@ def list_types(user_id: str) -> ApprovalTypeList:
         return ApprovalTypeList(can_edit=can, items=_types(conn))
 
 
-def update_flow(user_id: str, code: str, approver_ids: list[str]) -> ApprovalType:
+def _check_limits(limits: list[int | None]) -> None:
+    """Hạn mức đã đặt phải tăng dần theo cấp (cấp sau duyệt được số tiền lớn hơn cấp trước)."""
+    prev = 0
+    for i, m in enumerate(limits):
+        if m is not None:
+            if m <= prev:
+                raise ApprovalInvalid(f"Hạn mức cấp {i + 1} phải lớn hơn cấp trước")
+            prev = m
+
+
+def update_flow(user_id: str, code: str, approver_ids: list[str], max_amounts: list[int | None] | None = None) -> ApprovalType:
     with db.pool().connection() as conn:
         if not rbac.load(conn, user_id).can("/settings/approval-tree", "edit"):
             raise ApprovalForbidden("Bạn không có quyền sửa cấu hình phê duyệt")
         # khoá dòng loại: tránh PUT chồng nhau và tạo yêu cầu đọc chuỗi nửa chừng
-        if conn.execute("SELECT 1 FROM approval_doc_types WHERE code = %s FOR UPDATE", (code,)).fetchone() is None:
+        t = conn.execute("SELECT has_amount FROM approval_doc_types WHERE code = %s FOR UPDATE", (code,)).fetchone()
+        if t is None:
             raise DocTypeNotFound
+        if max_amounts is None:  # client cũ (app mobile) không gửi hạn mức: giữ theo cấp
+            old = {r["level"]: r["max_amount"] for r in conn.execute(
+                "SELECT level, max_amount FROM approval_flow_steps WHERE doc_type = %s", (code,))}
+            max_amounts = [old.get(i) for i in range(1, len(approver_ids) + 1)]
+        if len(max_amounts) != len(approver_ids):
+            raise ApprovalInvalid("Số hạn mức phải bằng số cấp duyệt")
+        if not t["has_amount"] and any(m is not None for m in max_amounts):
+            raise ApprovalInvalid("Loại chứng từ này không có số tiền nên không đặt hạn mức")
+        _check_limits(max_amounts)
         if len(set(approver_ids)) != len(approver_ids):
             raise ApprovalInvalid("Một người không được duyệt hai cấp")
         found = conn.execute("SELECT id FROM employees WHERE id = ANY(%s)", (approver_ids,)).fetchall()
         if len(found) != len(approver_ids):
             raise ApprovalInvalid("Người duyệt không tồn tại")
         conn.execute("DELETE FROM approval_flow_steps WHERE doc_type = %s", (code,))
-        for level, a in enumerate(approver_ids, 1):
+        for level, (a, m) in enumerate(zip(approver_ids, max_amounts), 1):
             conn.execute(
-                "INSERT INTO approval_flow_steps (doc_type, level, approver_id) VALUES (%s, %s, %s)", (code, level, a)
+                "INSERT INTO approval_flow_steps (doc_type, level, approver_id, max_amount) VALUES (%s, %s, %s, %s)",
+                (code, level, a, m),
             )
         return _types(conn, code)[0]
 
@@ -221,6 +243,20 @@ def get_request(user_id: str, request_id: int) -> ApprovalRequest:
         return _one(conn, user_id, request_id)
 
 
+def _levels_for(flow: list[dict], amount: int | None) -> list[dict]:
+    """Các cấp phải duyệt: lần lượt đến cấp đầu tiên có hạn mức >= số tiền.
+    Cấp để trống hạn mức thì luôn chuyển tiếp; cấp cuối để trống = không giới hạn. Phiếu không có số tiền đi đủ các cấp."""
+    if amount is None:
+        return flow
+    for i, f in enumerate(flow):
+        if f["max_amount"] is not None and f["max_amount"] >= amount:
+            return flow[: i + 1]
+    if flow[-1]["max_amount"] is None:
+        return flow
+    top = f"{flow[-1]['max_amount']:,}".replace(",", ".")
+    raise ApprovalInvalid(f"Số tiền vượt hạn mức duyệt cao nhất ({top} ₫), cần thêm cấp duyệt cao hơn trong Cây Phê Duyệt")
+
+
 def create_request(user_id: str, body: ApprovalCreate) -> ApprovalRequest:
     with db.pool().connection() as conn:
         t = conn.execute("SELECT * FROM approval_doc_types WHERE code = %s FOR SHARE", (body.doc_type,)).fetchone()
@@ -238,10 +274,12 @@ def create_request(user_id: str, body: ApprovalCreate) -> ApprovalRequest:
         if both and body.end_date < body.start_date:
             raise ApprovalInvalid("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu")
         flow = conn.execute(
-            "SELECT level, approver_id FROM approval_flow_steps WHERE doc_type = %s ORDER BY level", (body.doc_type,)
+            "SELECT level, approver_id, max_amount FROM approval_flow_steps WHERE doc_type = %s ORDER BY level",
+            (body.doc_type,),
         ).fetchall()
         if not flow:
             raise ApprovalInvalid("Loại chứng từ chưa được cấu hình quy trình phê duyệt")
+        flow = _levels_for(flow, body.amount)
         if any(f["approver_id"] == user_id for f in flow):
             raise ApprovalInvalid("Bạn là người duyệt trong quy trình của loại chứng từ này nên không thể tự gửi")
         new_id = conn.execute(
@@ -252,10 +290,9 @@ def create_request(user_id: str, body: ApprovalCreate) -> ApprovalRequest:
                 body.amount, body.start_date, body.end_date, user_id,
             ),
         ).fetchone()["id"]
-        conn.execute(
-            "INSERT INTO approval_steps (request_id, level, approver_id)"
-            " SELECT %s, level, approver_id FROM approval_flow_steps WHERE doc_type = %s",
-            (new_id, body.doc_type),
+        conn.cursor().executemany(
+            "INSERT INTO approval_steps (request_id, level, approver_id) VALUES (%s, %s, %s)",
+            [(new_id, f["level"], f["approver_id"]) for f in flow],
         )
         return _one(conn, user_id, new_id)
 

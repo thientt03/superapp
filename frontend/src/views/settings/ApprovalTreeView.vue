@@ -4,6 +4,7 @@ import { ApiError, fetchApprovalTypes, fetchEmployees, updateApprovalFlow, type 
 import PageHeader from '../../components/PageHeader.vue'
 import FormModal from '../../components/FormModal.vue'
 import PickSelect from '../../components/PickSelect.vue'
+import { vnd } from '../../format'
 import { toast } from '../../toast'
 
 const MAX = 5
@@ -14,7 +15,8 @@ const error = ref(false)
 const employees = ref<Employee[]>([])
 
 const editing = ref<ApprovalType | null>(null)
-const chain = ref<Employee[]>([])
+interface Link { emp: Employee; max: number | null }
+const chain = ref<Link[]>([])
 const pick = ref('')
 const saving = ref(false)
 
@@ -42,18 +44,18 @@ async function edit(t: ApprovalType) {
     }
   }
   editing.value = t
-  chain.value = t.steps.map((s) => s.approver)
+  chain.value = t.steps.map((s) => ({ emp: s.approver, max: s.max_amount ?? null }))
   pick.value = ''
 }
 
-const available = computed(() => employees.value.filter((e) => !chain.value.some((c) => c.id === e.id)))
+const available = computed(() => employees.value.filter((e) => !chain.value.some((c) => c.emp.id === e.id)))
 const availableOpts = computed(() => available.value.map((e) => ({ value: e.id, label: e.full_name })))
 const full = computed(() => chain.value.length >= MAX)
 
 function add() {
   const e = employees.value.find((x) => x.id === pick.value)
-  if (!e || full.value || chain.value.some((c) => c.id === e.id)) return
-  chain.value.push(e)
+  if (!e || full.value || chain.value.some((c) => c.emp.id === e.id)) return
+  chain.value.push({ emp: e, max: null })
   pick.value = ''
 }
 function move(i: number, d: number) {
@@ -63,13 +65,33 @@ function move(i: number, d: number) {
   ;[c[i], c[j]] = [c[j]!, c[i]!]
 }
 
+// Ô hạn mức: hiện có dấu chấm ngăn cách, chỉ nhận chữ số; để trống = null
+const fmt = (n: number | null) => (n === null ? '' : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'))
+function setMax(c: Link, ev: Event) {
+  const el = ev.target as HTMLInputElement
+  const digits = el.value.replace(/\D/g, '').slice(0, 15)
+  c.max = digits ? Number(digits) : null
+  el.value = fmt(c.max)
+}
+const blankLabel = (i: number, n: number) => (i === n - 1 ? 'Không giới hạn' : 'Luôn chuyển tiếp')
+// Mô tả ngắn hạn mức của một cấp ở thẻ tổng quan
+const limitText = (t: ApprovalType, i: number) => {
+  const m = t.steps[i]!.max_amount
+  if (!t.has_amount || !t.steps.some((s) => s.max_amount)) return ''
+  return m ? `≤ ${vnd(m)}` : i === t.steps.length - 1 ? 'không giới hạn' : 'chuyển tiếp'
+}
+
 async function save() {
   const t = editing.value
   if (!t || saving.value) return
   if (!chain.value.length && !window.confirm('Chuỗi duyệt đang trống, loại chứng từ này sẽ không thể gửi đề xuất. Tiếp tục lưu?')) return
   saving.value = true
   try {
-    const updated = await updateApprovalFlow(t.code, chain.value.map((c) => c.id))
+    const updated = await updateApprovalFlow(
+      t.code,
+      chain.value.map((c) => c.emp.id),
+      t.has_amount ? chain.value.map((c) => c.max) : undefined,
+    )
     types.value = types.value.map((x) => (x.code === updated.code ? updated : x))
     editing.value = null
     toast('Đã lưu luồng phê duyệt')
@@ -104,7 +126,7 @@ onMounted(load)
           <template v-if="t.steps.length">
             <template v-for="(s, i) in t.steps" :key="s.level">
               <span v-if="i" class="mx-1">&rarr;</span>
-              <code class="bg-white px-2 py-0.5 rounded border text-slate-800">Cấp {{ s.level }}: {{ s.approver.full_name }}</code>
+              <code class="bg-white px-2 py-0.5 rounded border text-slate-800">Cấp {{ s.level }}: {{ s.approver.full_name }}<span v-if="limitText(t, i)" class="text-slate-500"> ({{ limitText(t, i) }})</span></code>
             </template>
           </template>
           <span v-else class="text-slate-400">Chưa cấu hình</span>
@@ -114,12 +136,26 @@ onMounted(load)
 
     <FormModal v-if="editing" :title="`Cấu hình luồng: ${editing.name}`" :busy="saving" @close="editing = null" @submit="save">
       <ol class="space-y-2">
-        <li v-for="(c, i) in chain" :key="c.id" class="flex items-center gap-2 p-2 rounded-xl bg-slate-50 border border-slate-200 text-sm">
-          <span class="font-bold text-slate-500 w-14">Cấp {{ i + 1 }}</span>
-          <span class="flex-1 truncate">{{ c.full_name }}</span>
-          <button type="button" :aria-label="`Chuyển lên ${c.full_name}`" :disabled="i === 0" class="px-2 disabled:opacity-30" @click="move(i, -1)"><i class="fa-solid fa-arrow-up"></i></button>
-          <button type="button" :aria-label="`Chuyển xuống ${c.full_name}`" :disabled="i === chain.length - 1" class="px-2 disabled:opacity-30" @click="move(i, 1)"><i class="fa-solid fa-arrow-down"></i></button>
-          <button type="button" :aria-label="`Xóa ${c.full_name}`" class="px-2 text-rose-600" @click="chain.splice(i, 1)"><i class="fa-solid fa-trash"></i></button>
+        <li v-for="(c, i) in chain" :key="c.emp.id" class="p-2 rounded-xl bg-slate-50 border border-slate-200 text-sm space-y-2">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-slate-500 w-14 shrink-0">Cấp {{ i + 1 }}</span>
+            <span class="flex-1 min-w-0 truncate">{{ c.emp.full_name }}</span>
+            <button type="button" :aria-label="`Chuyển lên ${c.emp.full_name}`" :disabled="i === 0" class="px-2 disabled:opacity-30" @click="move(i, -1)"><i class="fa-solid fa-arrow-up"></i></button>
+            <button type="button" :aria-label="`Chuyển xuống ${c.emp.full_name}`" :disabled="i === chain.length - 1" class="px-2 disabled:opacity-30" @click="move(i, 1)"><i class="fa-solid fa-arrow-down"></i></button>
+            <button type="button" :aria-label="`Xóa ${c.emp.full_name}`" class="px-2 text-rose-600" @click="chain.splice(i, 1)"><i class="fa-solid fa-trash"></i></button>
+          </div>
+          <label v-if="editing.has_amount" class="flex items-center gap-2 text-xs text-slate-500 sm:pl-16">
+            <span class="shrink-0">Duyệt đến</span>
+            <input
+              :value="fmt(c.max)"
+              inputmode="numeric"
+              :placeholder="blankLabel(i, chain.length)"
+              :aria-label="`Hạn mức ${c.emp.full_name}`"
+              class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-slate-200 bg-white text-right text-sm text-slate-800"
+              @input="setMax(c, $event)"
+            />
+            <span>₫</span>
+          </label>
         </li>
         <li v-if="!chain.length" class="text-xs text-slate-400">Chưa có người duyệt</li>
       </ol>
@@ -137,6 +173,9 @@ onMounted(load)
         <button type="button" :disabled="full || !pick" class="px-3 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold disabled:opacity-60" @click="add">Thêm</button>
       </div>
       <p v-if="full" class="text-xs text-amber-600">Tối đa {{ MAX }} cấp duyệt</p>
+      <p v-if="editing.has_amount && chain.length" class="text-xs text-slate-500">
+        Phiếu dừng ở cấp đầu tiên có hạn mức lớn hơn hoặc bằng số tiền. Cấp để trống luôn chuyển lên cấp sau; cấp cuối để trống là không giới hạn.
+      </p>
     </FormModal>
   </div>
 </template>

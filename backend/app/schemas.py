@@ -122,6 +122,7 @@ class TaskUpdate(BaseModel):
 class FlowStep(BaseModel):
     level: int
     approver: Employee
+    max_amount: int | None = None  # duyệt đến số tiền này; None = không giới hạn
 
 
 class ApprovalType(BaseModel):
@@ -140,6 +141,8 @@ class ApprovalTypeList(BaseModel):
 class FlowUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approver_ids: list[AssigneeId] = Field(max_length=5)
+    # hạn mức từng cấp (cùng thứ tự approver_ids); bỏ trống thì giữ hạn mức cũ theo cấp
+    max_amounts: list[Annotated[int, Field(gt=0, le=10**15)] | None] | None = None
 
 
 class ApprovalStep(BaseModel):

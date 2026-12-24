@@ -12,13 +12,16 @@ afterEach(() => {
 })
 
 const EMPS = ['a', 'b', 'c', 'd', 'e', 'f'].map((i) => emp(i))
-const type = (steps: string[] = []) => ({
+const type = (steps: string[] = [], limits: (number | null)[] = []) => ({
   code: 'purchase', name: 'Mua hàng', has_amount: true, has_date_range: false,
-  steps: steps.map((id, i) => ({ level: i + 1, approver: emp(id) })),
+  steps: steps.map((id, i) => ({ level: i + 1, approver: emp(id), max_amount: limits[i] ?? null })),
 })
 function setup(canEdit = true, steps: string[] = []) {
   return mockFetch((u, i) => {
-    if (u.includes('/steps')) return res(200, type(JSON.parse(String(i.body)).approver_ids))
+    if (u.includes('/steps')) {
+      const b = JSON.parse(String(i.body))
+      return res(200, type(b.approver_ids, b.max_amounts))
+    }
     if (u.includes('/api/employees')) return res(200, EMPS)
     return res(200, { can_edit: canEdit, items: [type(steps)] })
   })
@@ -48,8 +51,28 @@ describe('ApprovalTreeView', () => {
     q('form').dispatchEvent(new Event('submit'))
     await flushPromises()
     const [put] = calls(fn, 'PUT', '/api/approval-types/purchase/steps')
-    expect(JSON.parse(String(put![1]!.body))).toEqual({ approver_ids: ['b', 'a'] })
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ approver_ids: ['b', 'a'], max_amounts: [null, null] })
     expect(w.text()).toContain('Cấp 1: NV b')
+  })
+
+  it('nhập hạn mức từng cấp (có dấu chấm), gửi max_amounts và hiện trên thẻ', async () => {
+    const fn = setup(true, ['a', 'b'])
+    const w = mountView()
+    await flushPromises()
+    q<HTMLButtonElement>('[aria-label^="Cấu Hình Luồng"]').click()
+    await flushPromises()
+    const inp = q<HTMLInputElement>('[aria-label="Hạn mức NV a"]')
+    expect(q<HTMLInputElement>('[aria-label="Hạn mức NV b"]').placeholder).toBe('Không giới hạn')
+    expect(inp.placeholder).toBe('Luôn chuyển tiếp')
+    inp.value = '20000000đ'
+    inp.dispatchEvent(new Event('input'))
+    expect(inp.value).toBe('20.000.000')
+    q('form').dispatchEvent(new Event('submit'))
+    await flushPromises()
+    const [put] = calls(fn, 'PUT', '/api/approval-types/purchase/steps')
+    expect(JSON.parse(String(put![1]!.body))).toEqual({ approver_ids: ['a', 'b'], max_amounts: [20_000_000, null] })
+    expect(w.text()).toContain('Cấp 1: NV a (≤ 20.000.000 ₫)')
+    expect(w.text()).toContain('Cấp 2: NV b (không giới hạn)')
   })
 
   it('không thêm được người thứ 6', async () => {

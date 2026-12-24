@@ -391,7 +391,7 @@ def approval_types(user_id: str = Depends(current_user)):
 @app.put("/api/approval-types/{code}/steps", response_model=ApprovalType)
 def update_approval_flow(code: str, body: FlowUpdate, user_id: str = Depends(current_user)):
     try:
-        return approvals.update_flow(user_id, code, body.approver_ids)
+        return approvals.update_flow(user_id, code, body.approver_ids, body.max_amounts)
     except approvals.ApprovalForbidden as e:
         raise HTTPException(403, str(e))
     except approvals.DocTypeNotFound:

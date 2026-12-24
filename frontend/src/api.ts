@@ -77,6 +77,8 @@ export type TaskUpdate = Partial<{
 export interface FlowStep {
   level: number
   approver: Employee
+  /** Duyệt đến số tiền này; null: cấp giữa thì luôn chuyển tiếp, cấp cuối thì không giới hạn */
+  max_amount?: number | null
 }
 export interface ApprovalType {
   code: string
@@ -229,8 +231,11 @@ export const updateTask = (id: number, patch: TaskUpdate) => request<Task>(`/api
 export const deleteTask = (id: number) => request<void>(`/api/tasks/${id}`, json('DELETE'))
 
 export const fetchApprovalTypes = () => request<ApprovalTypeList>('/api/approval-types')
-export const updateApprovalFlow = (code: string, approverIds: string[]) =>
-  request<ApprovalType>(`/api/approval-types/${encodeURIComponent(code)}/steps`, json('PUT', { approver_ids: approverIds }))
+export const updateApprovalFlow = (code: string, approverIds: string[], maxAmounts?: (number | null)[]) =>
+  request<ApprovalType>(
+    `/api/approval-types/${encodeURIComponent(code)}/steps`,
+    json('PUT', maxAmounts ? { approver_ids: approverIds, max_amounts: maxAmounts } : { approver_ids: approverIds }),
+  )
 
 export const listApprovals = (p: { scope: 'to_approve' | 'submitted'; status?: ApprovalStatus; cursor?: string; limit?: number }) =>
   request<ApprovalPage>(`/api/approvals${qs(p)}`)

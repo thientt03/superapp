@@ -212,3 +212,41 @@ def test_bm02_amount_strict_int():
         assert r.status_code == 422, bad
         detail = r.json()["detail"]
         assert isinstance(detail, list) and detail[0]["type"] == "int_type", bad
+
+
+def test_approval_limits_stop_at_first_level_covering_amount(who):
+    url = "/api/approval-types/de_nghi_mua/steps"
+    put = lambda m: client.put(url, json={"approver_ids": ["u2", "u3", "u4"], "max_amounts": m})
+    assert put([20_000_000, 10_000_000, None]).json()["detail"] == "Hạn mức cấp 2 phải lớn hơn cấp trước"
+    assert put([30_000_000, None, 10_000_000]).json()["detail"] == "Hạn mức cấp 3 phải lớn hơn cấp trước"
+    assert put([1, 2]).status_code == 422  # lệch số cấp
+    r = put([20_000_000, 200_000_000, None])
+    assert [s["max_amount"] for s in r.json()["steps"]] == [20_000_000, 200_000_000, None]
+    # client cũ không gửi hạn mức: giữ theo cấp
+    r = client.put(url, json={"approver_ids": ["u2", "u3", "u4"]})
+    assert [s["max_amount"] for s in r.json()["steps"]] == [20_000_000, 200_000_000, None]
+    assert client.put("/api/approval-types/khac/steps", json={"approver_ids": ["u2"], "max_amounts": [5]}).status_code == 422
+
+    who("u1")
+    new = lambda amount: client.post("/api/approvals", json={"doc_type": "de_nghi_mua", "title": "Mua", "amount": amount})
+    steps = lambda amount: [s["approver"]["id"] for s in new(amount).json()["steps"]]
+    assert steps(15_000_000) == ["u2"]
+    assert steps(20_000_000) == ["u2"]
+    assert steps(150_000_000) == ["u2", "u3"]
+    assert steps(1_000_000_000) == ["u2", "u3", "u4"]
+
+    d = new(15_000_000).json()  # một cấp: người cấp 1 duyệt là xong
+    who("u2")
+    assert client.post(f"/api/approvals/{d['id']}/approve", json={}).json()["status"] == "approved"
+
+    who("u1")
+    assert put([20_000_000, 200_000_000, 500_000_000]).status_code == 200
+    r = new(600_000_000)
+    assert r.status_code == 422 and r.json()["detail"].startswith("Số tiền vượt hạn mức duyệt cao nhất (500.000.000 ₫)")
+    who("u4")  # u4 là cấp 3 nhưng phiếu nhỏ chỉ tới cấp 1 nên vẫn tự gửi được
+    assert new(5_000_000).status_code == 201
+
+    who("u1")
+    assert put([None, 200_000_000, None]).status_code == 200  # cấp 1 để trống: luôn chuyển tiếp lên cấp 2
+    assert steps(5_000_000) == ["u2", "u3"]
+    assert steps(300_000_000) == ["u2", "u3", "u4"]
