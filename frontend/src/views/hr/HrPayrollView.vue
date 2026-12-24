@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { computed, onMounted, ref } from 'vue'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { netSalary, payrollRepo, RepoError, runPayroll, type PayrollRow } from '../../data'
@@ -58,7 +59,7 @@ const config = computed<CrudConfig<PayrollRow>>(() => ({
     <template #header="{ reload }">
       <label for="payroll-month" class="sr-only">Tháng tính lương</label>
       <input id="payroll-month" v-model="month" type="month" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold" />
-      <button type="button" class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 flex items-center shadow-sm" @click="run(reload)">
+      <button v-if="can('/hr/payroll', 'create')" type="button" class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 flex items-center shadow-sm" @click="run(reload)">
         <i class="fa-solid fa-calculator mr-1.5"></i>Tính Lương Tháng
       </button>
     </template>
@@ -69,7 +70,7 @@ const config = computed<CrudConfig<PayrollRow>>(() => ({
       </div>
     </template>
     <template #actions="{ row }">
-      <button type="button" class="act bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="Gửi Payslip" @click="toast(`Đã gửi payslip cho ${row.full_name}`)"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span class="sr-only">Gửi Payslip</span></button>
+      <button v-if="can('/hr/payroll', 'edit')" type="button" class="act bg-indigo-50 hover:bg-indigo-100 text-indigo-700" title="Gửi Payslip" @click="toast(`Đã gửi payslip cho ${row.full_name}`)"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span class="sr-only">Gửi Payslip</span></button>
     </template>
   </CrudPage>
 </template>

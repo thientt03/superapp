@@ -1,4 +1,5 @@
-import { createMemoryRepo, type Entity } from './repository'
+import { type Entity } from './repository'
+import { createRepo } from './rest'
 
 export interface Quotation extends Entity { customer: string; issued: string; valid_until: string; total: number; status: string; owner: string }
 export interface SalesOrder extends Entity { customer: string; ordered: string; total: number; payment: string; delivery: string }
@@ -21,7 +22,7 @@ const priceLists: PriceList[] = [
   { id: '3', code: 'BGIA-0003', name: 'Bảng Giá Chuẩn (Retail)', policy: 'Giá Niêm Yết Tiêu Chuẩn', discount: 0, note: 'Áp dụng cho khách hàng mới và bán lẻ.' },
 ]
 
-export const quotationRepo = createMemoryRepo(quotations, { codePrefix: 'BG', searchFields: ['code', 'customer', 'owner'] })
-export const orderRepo = createMemoryRepo(orders, { codePrefix: 'SO', searchFields: ['code', 'customer'] })
-export const contractRepo = createMemoryRepo(contracts, { codePrefix: 'HD', searchFields: ['code', 'name', 'customer'] })
-export const priceListRepo = createMemoryRepo(priceLists, { codePrefix: 'BGIA', searchFields: ['name', 'policy'] })
+export const quotationRepo = createRepo('sales.quotations', quotations, { codePrefix: 'BG', searchFields: ['code', 'customer', 'owner'] })
+export const orderRepo = createRepo('sales.orders', orders, { codePrefix: 'SO', searchFields: ['code', 'customer'] })
+export const contractRepo = createRepo('sales.contracts', contracts, { codePrefix: 'HD', searchFields: ['code', 'name', 'customer'] })
+export const priceListRepo = createRepo('sales.pricelists', priceLists, { codePrefix: 'BGIA', searchFields: ['name', 'policy'] })

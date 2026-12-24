@@ -1,59 +1,16 @@
-import { createMemoryRepo, RepoError, withRules, type Entity, type Repository } from './repository'
+import { RepoError, withRules, type Entity, type Repository } from './repository'
+import { createRepo } from './rest'
 import { branchBase, departmentBase, positionBase, type Branch, type Department, type Position } from './org'
 import { employeeRepo, formulaRepo } from './hr'
 
 export type { Branch, Department, Position } from './org'
 
-export interface AppUser extends Entity { full_name: string; username: string; role: string; branch: string; status: string }
-export interface Role extends Entity { name: string; scope: string }
 export interface Company extends Entity { name: string; tax_code: string; legal_rep: string; phone: string; address: string }
 
-const users: AppUser[] = [
-  { id: '1', code: 'NV-0001', full_name: 'Trần Hoàng Minh', username: 'ceo.minhth', role: 'ROLE-ADMIN', branch: 'HCM-HQ', status: 'active' },
-  { id: '2', code: 'NV-0012', full_name: 'Lê Văn Tùng', username: 'tung.lv', role: 'ROLE-SALE-LEAD', branch: 'HCM-TD', status: 'active' },
-  { id: '3', code: 'NV-0015', full_name: 'Trần Thị Hoa', username: 'hoa.tt', role: 'ROLE-SALE', branch: 'HCM-HQ', status: 'active' },
-  { id: '4', code: 'NV-0021', full_name: 'Nguyễn Văn An', username: 'an.nv', role: 'ROLE-WAREHOUSE', branch: 'HCM-TD', status: 'active' },
-  { id: '5', code: 'NV-0030', full_name: 'Phạm Minh', username: 'minh.p', role: 'ROLE-ACCOUNTANT', branch: 'HCM-HQ', status: 'active' },
-]
-const roles: Role[] = [
-  { id: '1', code: 'ROLE-ADMIN', name: 'Quản Trị Viên Tối Cao (Admin)', scope: 'Toàn quyền truy cập tất cả phân hệ, cấu hình hệ thống và duyệt ngân sách.' },
-  { id: '2', code: 'ROLE-SALE-LEAD', name: 'Trưởng Nhóm Sales (Sale Lead)', scope: 'Quản lý CRM, tạo báo giá, duyệt đơn bán hàng SO dưới 500 Triệu ₫.' },
-  { id: '3', code: 'ROLE-SALE', name: 'Nhân Viên Kinh Doanh (Sales Exec)', scope: 'Tạo cơ hội, khách hàng và báo giá thuộc phạm vi phụ trách.' },
-  { id: '4', code: 'ROLE-WAREHOUSE', name: 'Thủ Kho & Quản Lý Kho', scope: 'Xử lý nhập kho (GR), xuất kho (GI), kiểm kê và điều chuyển kho.' },
-  { id: '5', code: 'ROLE-ACCOUNTANT', name: 'Kế Toán Trưởng & Thu Ngân', scope: 'Quản lý thu chi quỹ, công nợ AR/AP và phát hành hóa đơn VAT điện tử.' },
-]
 const company: Company[] = [
   { id: '1', code: 'CTY-0001', name: 'CÔNG TY CỔ PHẦN TẬP ĐOÀN NGAYDEM ENTERPRISE VIỆT NAM', tax_code: '0315892341', legal_rep: 'Trần Hoàng Minh', phone: '028 3822 9999', address: 'Tòa nhà NgayDem Tower, Số 38 Đ. Lê Duẩn, Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh' },
 ]
 
-const userBase = createMemoryRepo(users, { codePrefix: 'NV', searchFields: ['code', 'full_name', 'username'] })
-const uniqueUsername = async (username: string, exceptId?: string) => {
-  if ((await userBase.list()).some((u) => u.username.toLowerCase() === username.toLowerCase() && u.id !== exceptId)) throw new RepoError('Tên đăng nhập đã tồn tại')
-}
-// Tên đăng nhập không trùng
-export const userRepo: Repository<AppUser> = {
-  ...userBase,
-  async create(input) {
-    await uniqueUsername(input.username)
-    return userBase.create(input)
-  },
-  async update(id, patch) {
-    if (patch.username !== undefined) await uniqueUsername(patch.username, id)
-    return userBase.update(id, patch)
-  },
-}
-
-const roleBase = createMemoryRepo(roles, { codePrefix: 'ROLE', searchFields: ['code', 'name', 'scope'] })
-// Không xoá nhóm quyền đang gán cho tài khoản
-export const roleRepo: Repository<Role> = {
-  ...roleBase,
-  async remove(id) {
-    const r = await roleBase.get(id)
-    const n = (await userBase.list({ filters: { role: r.code } })).length
-    if (n) throw new RepoError(`Nhóm quyền đang được gán cho ${n} tài khoản`)
-    return roleBase.remove(id)
-  },
-}
 const codeChanged = <T extends Entity>(cur: T, patch: Partial<T>) => patch.code !== undefined && patch.code !== cur.code
 const inUseCode = () => new RepoError('Không thể đổi mã đang được sử dụng')
 const codes = (s: string) => s.split(',').filter(Boolean)
@@ -148,7 +105,7 @@ export const positionRepo: Repository<Position> = {
 }
 
 // Một bản ghi duy nhất: mã số thuế 10 hoặc 13 chữ số
-export const companyRepo = withRules(createMemoryRepo(company, { codePrefix: 'CTY', searchFields: ['name'] }), (r) => {
+export const companyRepo = withRules(createRepo('settings.company', company, { codePrefix: 'CTY', searchFields: ['name'] }), (r) => {
   if (!r.name.trim()) throw new RepoError('Tên doanh nghiệp là bắt buộc')
   if (!/^\d{10}(-?\d{3})?$/.test(r.tax_code.trim())) throw new RepoError('Mã số thuế phải gồm 10 hoặc 13 chữ số')
 })

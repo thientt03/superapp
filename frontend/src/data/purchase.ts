@@ -1,5 +1,6 @@
 import { receiptRepo } from './inventory'
-import { createMemoryRepo, RepoError, type Entity } from './repository'
+import { RepoError, type Entity } from './repository'
+import { createRepo } from './rest'
 
 export interface PurchasePlan extends Entity { name: string; period: string; budget: number; status: string; owner: string }
 export interface PurchaseReq extends Entity { dept: string; content: string; need_date: string; priority: string; status: string; sku?: string; qty?: number }
@@ -27,12 +28,12 @@ const contracts: PurchaseContract[] = [
   { id: '1', code: 'HDM-2026-008', name: 'Hợp đồng khung Cung cấp Phôi Thép 2026', vendor: 'Tập Đoàn Thép Việt Nhật', value: 3_500_000_000, start: '2026-01-01', end: '2026-12-31' },
 ]
 
-export const planRepo = createMemoryRepo(plans, { codePrefix: 'PLAN', searchFields: ['code', 'name', 'owner'] })
-export const reqRepo = createMemoryRepo(reqs, { codePrefix: 'PR', searchFields: ['code', 'dept', 'content'] })
-export const rfqRepo = createMemoryRepo(rfqs, { codePrefix: 'RFQ', searchFields: ['code', 'name', 'best_vendor'] })
-export const vendorRepo = createMemoryRepo(vendors, { codePrefix: 'NCC', searchFields: ['code', 'name', 'rep', 'group'] })
-export const poRepo = createMemoryRepo(orders, { codePrefix: 'PO', searchFields: ['code', 'vendor'] })
-export const purchaseContractRepo = createMemoryRepo(contracts, { codePrefix: 'HDM', searchFields: ['code', 'name', 'vendor'] })
+export const planRepo = createRepo('purchase.plans', plans, { codePrefix: 'PLAN', searchFields: ['code', 'name', 'owner'] })
+export const reqRepo = createRepo('purchase.reqs', reqs, { codePrefix: 'PR', searchFields: ['code', 'dept', 'content'] })
+export const rfqRepo = createRepo('purchase.rfq', rfqs, { codePrefix: 'RFQ', searchFields: ['code', 'name', 'best_vendor'] })
+export const vendorRepo = createRepo('purchase.vendors', vendors, { codePrefix: 'NCC', searchFields: ['code', 'name', 'rep', 'group'] })
+export const poRepo = createRepo('purchase.orders', orders, { codePrefix: 'PO', searchFields: ['code', 'vendor'] })
+export const purchaseContractRepo = createRepo('purchase.contracts', contracts, { codePrefix: 'HDM', searchFields: ['code', 'name', 'vendor'] })
 
 // PO "Nhập Kho (GR)": tạo phiếu nhập kho hoàn tất (cộng tồn qua logic nhập kho) rồi đánh dấu PO đã nhập.
 // Lỗi (thiếu SKU/số lượng, SKU không tồn tại) thì không đổi gì.

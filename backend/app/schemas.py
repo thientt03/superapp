@@ -522,17 +522,44 @@ class MyPermissions(BaseModel):
 
 
 class BranchOut(BaseModel):
+    id: str
     code: str
     name: str
     address: str
+    manager: str
+
+
+OrgCode = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_-]{0,30}$")]  # "" = tự sinh (tạo) hoặc giữ mã (sửa)
+OrgName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class BranchIn(BaseModel):
+    code: OrgCode | None = None
+    name: OrgName | None = None
+    address: str | None = Field(None, max_length=500)
+    manager: str | None = Field(None, max_length=50)
 
 
 class DepartmentOut(BaseModel):
+    id: str
     code: str
     name: str
     branch_code: str
     branch_name: str
     parent_code: str | None
+    branch: str
+    parent: str
+    head: str
+    status: Literal["active", "inactive"]
+
+
+class DepartmentIn(BaseModel):
+    code: OrgCode | None = None
+    name: OrgName | None = None
+    branch: OrgCode | None = None
+    parent: str | None = Field(None, max_length=30)  # "" = không có phòng ban cha
+    head: str | None = Field(None, max_length=50)
+    status: Literal["active", "inactive"] | None = None
 
 
 Username = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9._-]{3,50}$")]

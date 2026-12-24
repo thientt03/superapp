@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { transferRepo, type Transfer } from '../../data'
 import { toast } from '../../toast'
@@ -43,7 +44,7 @@ const config: CrudConfig<Transfer> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'in_transit'" type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="Xác Nhận Nhập" @click="confirmIn(row, reload)"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span class="sr-only">Xác Nhận Nhập</span></button>
+      <button v-if="(can('/inventory/transfers', 'edit') || can('/inventory/transfers', 'approve')) && (row.status === 'in_transit')" type="button" class="act bg-cyan-50 hover:bg-cyan-100 text-cyan-700" title="Xác Nhận Nhập" @click="confirmIn(row, reload)"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span class="sr-only">Xác Nhận Nhập</span></button>
     </template>
   </CrudPage>
 </template>

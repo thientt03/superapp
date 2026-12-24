@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FormModal from '../../components/FormModal.vue'
@@ -121,7 +122,7 @@ const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 
           <button type="button" :aria-pressed="mode === 'month'" class="px-3 py-1.5 rounded-lg text-xs font-bold" :class="mode === 'month' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-600'" @click="mode = 'month'">Tháng</button>
           <button type="button" :aria-pressed="mode === 'week'" class="px-3 py-1.5 rounded-lg text-xs font-bold" :class="mode === 'week' ? 'bg-white text-brand-600 shadow-sm' : 'text-slate-600'" @click="mode = 'week'">Tuần</button>
         </div>
-        <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="openForm()">
+        <button v-if="can('/crm/activities', 'create')" type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="openForm()">
           <i class="fa-solid fa-plus mr-1.5"></i>Thêm Lịch Hẹn
         </button>
       </div>
@@ -148,7 +149,7 @@ const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 
           :data-date="c.key"
           class="p-2 rounded-xl border flex flex-col gap-1 cursor-pointer hover:shadow-md transition-all"
           :class="[tone(c.events.length).box, c.other ? 'opacity-40' : '', mode === 'week' ? 'min-h-40' : 'min-h-24']"
-          @click="openForm(undefined, c.key)"
+          @click="can('/crm/activities', 'create') && openForm(undefined, c.key)"
         >
           <div class="flex justify-between items-center">
             <span class="font-bold text-slate-700">{{ c.d.getDate() }}</span>
@@ -178,7 +179,7 @@ const DAYS = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 
       </div>
       <div><label for="a-loc" class="block text-xs font-semibold text-slate-600 mb-1">Địa điểm</label><input id="a-loc" v-model="form.location" type="text" :class="inp" /></div>
       <p v-if="error" role="alert" class="text-xs text-rose-600">{{ error }}</p>
-      <button v-if="editing" type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="remove(editing)">Xóa lịch hẹn này</button>
+      <button v-if="can('/crm/activities', 'delete') && (editing)" type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="remove(editing)">Xóa lịch hẹn này</button>
     </FormModal>
   </div>
 </template>

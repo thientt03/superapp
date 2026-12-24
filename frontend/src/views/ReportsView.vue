@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../session'
 import { computed, onMounted, ref, watch } from 'vue'
 import ChartCanvas from '../components/ChartCanvas.vue'
 import KpiCard from '../components/KpiCard.vue'
@@ -60,8 +61,8 @@ const BAR: Record<string, string> = { 'Vượt Chỉ Tiêu': 'bg-emerald-100 tex
         <option value="11-2026">Tháng 11/2026</option>
         <option value="2026">Năm 2026</option>
       </select>
-      <button type="button" class="bg-brand-600 text-white px-3 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 shadow-sm" @click="toast('Đã xuất báo cáo PDF')"><i class="fa-solid fa-file-pdf mr-1.5"></i>Xuất Báo Cáo PDF</button>
-      <button type="button" class="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 shadow-sm" @click="toast('Đã xuất báo cáo Excel')"><i class="fa-solid fa-file-excel mr-1.5"></i>Xuất Excel</button>
+      <button v-if="can('/reports', 'export')" type="button" class="bg-brand-600 text-white px-3 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 shadow-sm" @click="toast('Đã xuất báo cáo PDF')"><i class="fa-solid fa-file-pdf mr-1.5"></i>Xuất Báo Cáo PDF</button>
+      <button v-if="can('/reports', 'export')" type="button" class="bg-white border border-slate-200 text-slate-700 px-3 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 shadow-sm" @click="toast('Đã xuất báo cáo Excel')"><i class="fa-solid fa-file-excel mr-1.5"></i>Xuất Excel</button>
     </PageHeader>
 
     <template v-if="stats">

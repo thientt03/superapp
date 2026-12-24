@@ -460,6 +460,8 @@ export interface AccountInput {
   active?: boolean
 }
 export interface OrgDepartment { code: string; name: string; branch_code: string; branch_name: string; parent_code: string | null }
+export interface OrgBranchRow { id: string; code: string; name: string; address: string; manager: string }
+export interface OrgDepartmentRow { id: string; code: string; name: string; parent: string; branch: string; head: string; status: string }
 
 export const fetchMyPermissions = () => request<MyPermissions>('/api/me/permissions')
 export const fetchPermCatalog = () => request<PermCatalog>('/api/permissions/catalog')
@@ -475,3 +477,22 @@ export const createAccount = (b: AccountInput) => request<AccountOut>('/api/acco
 export const updateAccount = (id: string, b: AccountInput) => request<AccountOut>(`/api/accounts/${encodeURIComponent(id)}`, json('PATCH', b))
 export const deleteAccount = (id: string) => request<void>(`/api/accounts/${encodeURIComponent(id)}`, json('DELETE'))
 export const listOrgDepartments = () => request<OrgDepartment[]>('/api/org/departments')
+
+// Danh mục tổ chức (bảng thật; phân quyền ở server)
+const org = (kind: 'branches' | 'departments') => ({
+  list: <T>() => request<T[]>(`/api/org/${kind}`),
+  create: <T>(b: object) => request<T>(`/api/org/${kind}`, json('POST', b)),
+  update: <T>(code: string, b: object) => request<T>(`/api/org/${kind}/${encodeURIComponent(code)}`, json('PATCH', b)),
+  remove: (code: string) => request<void>(`/api/org/${kind}/${encodeURIComponent(code)}`, json('DELETE')),
+})
+export const orgBranches = org('branches')
+export const orgDepartments = org('departments')
+
+// Dữ liệu nghiệp vụ các phân hệ: server kiểm quyền màn hình, phạm vi dữ liệu và ẩn trường nhạy cảm
+const rec = (c: string, id?: string) => `/api/records/${encodeURIComponent(c)}${id ? `/${encodeURIComponent(id)}` : ''}`
+export const records = {
+  list: <T>(c: string) => request<T[]>(rec(c)),
+  create: <T>(c: string, b: object) => request<T>(rec(c), json('POST', b)),
+  update: <T>(c: string, id: string, b: object) => request<T>(rec(c, id), json('PATCH', b)),
+  remove: (c: string, id: string) => request<void>(rec(c, id), json('DELETE')),
+}

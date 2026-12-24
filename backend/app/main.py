@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import accounts, approvals, attendance, auth, db, inbox, maps, notifications, rbac, store, tasks
+from app import accounts, approvals, attendance, auth, db, inbox, maps, notifications, rbac, records, store, tasks
 from app.agent import llm, style
 from app.schemas import (
     ApprovalApprove,
@@ -40,7 +40,9 @@ from app.schemas import (
     AccountCreate,
     AccountOut,
     AccountUpdate,
+    BranchIn,
     BranchOut,
+    DepartmentIn,
     DepartmentOut,
     MatrixIn,
     MatrixOut,
@@ -624,6 +626,62 @@ def org_branches():
 @app.get("/api/org/departments", response_model=list[DepartmentOut], dependencies=[Depends(current_token)])
 def org_departments():
     return accounts.departments()
+
+
+@app.post("/api/org/branches", response_model=BranchOut, status_code=201, dependencies=[Depends(need("/settings/branches", "create"))])
+def org_branch_create(body: BranchIn):
+    return _rbac(accounts.save_branch, None, body)
+
+
+@app.patch("/api/org/branches/{code}", response_model=BranchOut, dependencies=[Depends(need("/settings/branches", "edit"))])
+def org_branch_update(code: str, body: BranchIn):
+    return _rbac(accounts.save_branch, code, body)
+
+
+@app.delete("/api/org/branches/{code}", status_code=204, dependencies=[Depends(need("/settings/branches", "delete"))])
+def org_branch_delete(code: str):
+    _rbac(accounts.delete_branch, code)
+    return Response(status_code=204)
+
+
+@app.post("/api/org/departments", response_model=DepartmentOut, status_code=201, dependencies=[Depends(need("/settings/departments", "create"))])
+def org_department_create(body: DepartmentIn):
+    return _rbac(accounts.save_department, None, body)
+
+
+@app.patch("/api/org/departments/{code}", response_model=DepartmentOut, dependencies=[Depends(need("/settings/departments", "edit"))])
+def org_department_update(code: str, body: DepartmentIn):
+    return _rbac(accounts.save_department, code, body)
+
+
+@app.delete("/api/org/departments/{code}", status_code=204, dependencies=[Depends(need("/settings/departments", "delete"))])
+def org_department_delete(code: str):
+    _rbac(accounts.delete_department, code)
+    return Response(status_code=204)
+
+
+# ---------- Dữ liệu nghiệp vụ các phân hệ (quyền kiểm trong records) ----------
+
+
+@app.get("/api/records/{collection}")
+def records_list(collection: str, user_id: str = Depends(current_user)):
+    return _rbac(records.list_records, user_id, collection)
+
+
+@app.post("/api/records/{collection}", status_code=201)
+def records_create(collection: str, body: dict, user_id: str = Depends(current_user)):
+    return _rbac(records.create, user_id, collection, body)
+
+
+@app.patch("/api/records/{collection}/{rid}")
+def records_update(collection: str, rid: str, body: dict, user_id: str = Depends(current_user)):
+    return _rbac(records.update, user_id, collection, rid, body)
+
+
+@app.delete("/api/records/{collection}/{rid}", status_code=204)
+def records_delete(collection: str, rid: str, user_id: str = Depends(current_user)):
+    _rbac(records.delete, user_id, collection, rid)
+    return Response(status_code=204)
 
 
 @app.get("/api/accounts", response_model=list[AccountOut], dependencies=[Depends(need("/settings/users"))])

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { poRepo, rfqRepo, type Rfq } from '../../data'
 import { vnd } from '../../format'
@@ -48,7 +49,7 @@ const config: CrudConfig<Rfq> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'analyzing' && row.best_vendor" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Chuyển PO" @click="toPo(row, reload)"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span class="sr-only">Chuyển PO</span></button>
+      <button v-if="can('/purchase/orders', 'create') && (row.status === 'analyzing' && row.best_vendor)" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Chuyển PO" @click="toPo(row, reload)"><i class="fa-solid fa-file-invoice" aria-hidden="true"></i><span class="sr-only">Chuyển PO</span></button>
     </template>
   </CrudPage>
 </template>

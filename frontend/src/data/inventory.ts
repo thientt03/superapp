@@ -1,4 +1,5 @@
-import { createMemoryRepo, RepoError, type Entity, type Repository } from './repository'
+import { RepoError, type Entity, type Repository } from './repository'
+import { createRepo } from './rest'
 
 export interface Item extends Entity { name: string; warehouse: string; qty: number; min_qty: number; unit: string; cost: number }
 // state: draft = chưa ảnh hưởng tồn kho; done/closed = đã ghi vào tồn kho, khoá số lượng
@@ -27,8 +28,8 @@ const transfers: Transfer[] = [
   { id: '1', code: 'TRF-2026-004', item: '50 Bộ Bản Lề Cửa Chống Cháy', from: 'Kho Tổng Thủ Đức', to: 'Kho Chi Nhánh Đà Nẵng', date: '2026-11-01', status: 'in_transit' },
 ]
 
-export const itemRepo = createMemoryRepo(items, { codePrefix: 'SKU', searchFields: ['code', 'name', 'warehouse'] })
-export const transferRepo = createMemoryRepo(transfers, { codePrefix: 'TRF', searchFields: ['code', 'item', 'from', 'to'] })
+export const itemRepo = createRepo('inventory.items', items, { codePrefix: 'SKU', searchFields: ['code', 'name', 'warehouse'] })
+export const transferRepo = createRepo('inventory.transfers', transfers, { codePrefix: 'TRF', searchFields: ['code', 'item', 'from', 'to'] })
 
 async function itemOf(sku: string): Promise<Item> {
   const [it] = await itemRepo.list({ filters: { code: sku } })
@@ -82,7 +83,7 @@ const adjust = (it: Item, delta: number) => itemRepo.update(it.id, { qty: it.qty
 
 // Nhập kho hoàn tất: cộng qty vào SKU
 export const receiptRepo = postable<Receipt>(
-  createMemoryRepo(receipts, { codePrefix: 'GR', searchFields: ['code', 'po', 'vendor', 'sku'] }),
+  createRepo('inventory.receipts', receipts, { codePrefix: 'GR', searchFields: ['code', 'po', 'vendor', 'sku'] }),
   'done',
   async (r) => {
     positive(r.qty)
@@ -93,7 +94,7 @@ export const receiptRepo = postable<Receipt>(
 
 // Xuất kho hoàn tất: trừ qty, chặn khi vượt tồn
 export const issueRepo = postable<Issue>(
-  createMemoryRepo(issues, { codePrefix: 'GI', searchFields: ['code', 'so', 'customer', 'sku'] }),
+  createRepo('inventory.issues', issues, { codePrefix: 'GI', searchFields: ['code', 'so', 'customer', 'sku'] }),
   'done',
   async (r) => {
     positive(r.qty)
@@ -106,7 +107,7 @@ export const issueRepo = postable<Issue>(
 
 // Chốt kiểm kê: đặt qty = số thực tế, lưu số sổ sách và chênh lệch
 export const auditRepo = postable<Audit>(
-  createMemoryRepo(audits, { codePrefix: 'AUD', searchFields: ['code', 'warehouse', 'council', 'sku'] }),
+  createRepo('inventory.audits', audits, { codePrefix: 'AUD', searchFields: ['code', 'warehouse', 'council', 'sku'] }),
   'closed',
   async (r) => {
     if (!(r.actual >= 0)) throw new RepoError('Số thực tế phải ≥ 0')

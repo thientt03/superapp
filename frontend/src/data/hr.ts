@@ -1,4 +1,5 @@
-import { createMemoryRepo, RepoError, withRules, type Entity, type Repository } from './repository'
+import { RepoError, withRules, type Entity, type Repository } from './repository'
+import { createRepo } from './rest'
 import { branchBase, departmentBase, positionBase } from './org'
 
 export interface Employee extends Entity { base_salary: number; leave_days: number; full_name: string; department: string; position: string; phone: string; email: string; start_date: string; status: string }
@@ -74,15 +75,15 @@ const kpis: KpiCardItem[] = [
   { id: '3', code: 'KPI-0003', tag: 'Đánh Giá 360 Độ', title: 'Kỳ Đánh Giá Cuối Năm 2026', desc: 'Mở cổng tự đánh giá từ 15/12/2026.' },
 ]
 
-export const attendanceRepo = withRules(createMemoryRepo(attendance, { codePrefix: 'CC', searchFields: ['emp_code', 'full_name', 'device'] }), (r) => {
+export const attendanceRepo = withRules(createRepo('hr.attendance', attendance, { codePrefix: 'CC', searchFields: ['emp_code', 'full_name', 'device'] }), (r) => {
   if (Number.isNaN(mins(r.check_in))) throw new RepoError('Giờ vào phải có dạng HH:MM hoặc HH:MM:SS')
   if (r.check_out && (Number.isNaN(mins(r.check_out)) || mins(r.check_out) < mins(r.check_in))) throw new RepoError('Giờ ra không hợp lệ hoặc trước giờ vào')
 })
-export const overtimeRepo = withRules(createMemoryRepo(overtimes, { codePrefix: 'OT', searchFields: ['code', 'full_name'] }), (r) => {
+export const overtimeRepo = withRules(createRepo('hr.overtimes', overtimes, { codePrefix: 'OT', searchFields: ['code', 'full_name'] }), (r) => {
   if (Number.isNaN(mins(r.from)) || Number.isNaN(mins(r.to))) throw new RepoError('Khung giờ phải có dạng HH:MM')
   if (mins(r.to) <= mins(r.from)) throw new RepoError('Giờ kết thúc phải sau giờ bắt đầu')
 })
-const employeeBase = createMemoryRepo(employees, { codePrefix: 'NV', searchFields: ['code', 'full_name', 'department', 'position'] })
+const employeeBase = createRepo('hr.employees', employees, { codePrefix: 'NV', searchFields: ['code', 'full_name', 'department', 'position'] })
 async function checkEmployee(r: Employee) {
   if (!(await departmentBase.list({ filters: { code: r.department } })).length) throw new RepoError('Phòng ban không tồn tại')
   if (r.position) {
@@ -132,7 +133,7 @@ async function refundLeave(r: Leave) {
   const e = await employeeOf(r.emp_code)
   await employeeRepo.update(e.id, { leave_days: e.leave_days + (r.days ?? 0) })
 }
-const leaveBase = createMemoryRepo(leaves, { codePrefix: 'NP', searchFields: ['code', 'full_name', 'reason'] })
+const leaveBase = createRepo('hr.leaves', leaves, { codePrefix: 'NP', searchFields: ['code', 'full_name', 'reason'] })
 // Duyệt thì trừ phép (không đủ thì không duyệt); đơn đã duyệt khoá ngày/loại/nhân viên, đổi sang trạng thái khác thì hoàn phép
 export const leaveRepo: Repository<Leave> = {
   ...leaveBase,
@@ -165,19 +166,19 @@ export const leaveRepo: Repository<Leave> = {
     return leaveBase.remove(id)
   },
 }
-export const formulaRepo = withRules(createMemoryRepo(formulas, { codePrefix: 'CT', searchFields: ['code', 'name', 'departments'] }), async (r) => {
+export const formulaRepo = withRules(createRepo('hr.formulas', formulas, { codePrefix: 'CT', searchFields: ['code', 'name', 'departments'] }), async (r) => {
   const codes = r.departments.split(',').filter(Boolean)
   const known = new Set((await departmentBase.list()).map((d) => d.code))
   if (!codes.length || codes.some((c) => !known.has(c))) throw new RepoError('Phòng ban áp dụng không hợp lệ')
 })
-const payrollBase = createMemoryRepo(payroll, { codePrefix: 'BL', searchFields: ['code', 'full_name'] })
+const payrollBase = createRepo('hr.payroll', payroll, { codePrefix: 'BL', searchFields: ['code', 'full_name'] })
 export const payrollRepo = withRules(payrollBase, async (r) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month)) throw new RepoError('Tháng không hợp lệ (yyyy-mm)')
   if ((await payrollBase.list({ filters: { emp_code: r.emp_code, month: r.month } })).some((x) => x.id !== r.id))
     throw new RepoError('Nhân viên đã có bảng lương tháng này')
 })
-export const campaignRepo = createMemoryRepo(campaigns, { codePrefix: 'TD', searchFields: ['title', 'desc', 'tag'] })
-export const kpiRepo = createMemoryRepo(kpis, { codePrefix: 'KPI', searchFields: ['title', 'desc', 'tag'] })
+export const campaignRepo = createRepo('hr.campaigns', campaigns, { codePrefix: 'TD', searchFields: ['title', 'desc', 'tag'] })
+export const kpiRepo = createRepo('hr.kpis', kpis, { codePrefix: 'KPI', searchFields: ['title', 'desc', 'tag'] })
 
 const hourly = (base: number) => base / 26 / 8
 /** Tiền OT đã duyệt trong tháng (yyyy-mm): giờ × lương giờ (base/26/8) × hệ số, làm tròn. */

@@ -186,20 +186,6 @@ describe('báo cáo tài chính và thống kê', () => {
 })
 
 describe('cài đặt', () => {
-  it('tên đăng nhập không trùng (không phân biệt hoa thường)', async () => {
-    const base = { full_name: 'A', role: 'ROLE-SALE', branch: 'HCM-HQ', status: 'active' }
-    await expect(d.userRepo.create({ ...base, username: 'TUNG.LV' })).rejects.toThrow('Tên đăng nhập đã tồn tại')
-    const u = await d.userRepo.create({ ...base, username: 'new.user' })
-    await expect(d.userRepo.update(u.id, { username: 'hoa.tt' })).rejects.toThrow('đã tồn tại')
-    await expect(d.userRepo.update(u.id, { username: 'new.user' })).resolves.toBeTruthy()
-  })
-
-  it('không xoá nhóm quyền đang gán cho tài khoản', async () => {
-    await expect(d.roleRepo.remove('1')).rejects.toThrow('đang được gán cho 1 tài khoản')
-    const r = await d.roleRepo.create({ name: 'Mới', scope: 'x' })
-    await expect(d.roleRepo.remove(r.id)).resolves.toBeUndefined()
-  })
-
   it('công ty: mã số thuế sai thì toast lỗi, đúng thì lưu', async () => {
     const w = await mountView('../views/settings/SettingsCompanyView.vue')
     await flushPromises()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { onMounted, reactive, ref } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { companyRepo, RepoError } from '../../data'
@@ -41,7 +42,7 @@ async function save() {
 <template>
   <form class="space-y-6" novalidate @submit.prevent="save">
     <PageHeader title="Thông Tin Pháp Lý & Cấu Hình Doanh Nghiệp" subtitle="Thông tin sử dụng trên hóa đơn điện tử, hợp đồng kinh tế và báo cáo tài chính.">
-      <button type="submit" :disabled="saving" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 disabled:opacity-60 flex items-center shadow-sm">
+      <button v-if="can('/settings/company', 'edit')" type="submit" :disabled="saving" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 disabled:opacity-60 flex items-center shadow-sm">
         <i class="fa-solid fa-floppy-disk mr-1.5"></i>Lưu Thay Đổi
       </button>
     </PageHeader>

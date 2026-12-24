@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { leaveRepo, RepoError, type Leave } from '../../data'
 import { date } from '../../format'
@@ -61,8 +62,8 @@ const config: CrudConfig<Leave> = {
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
       <template v-if="row.status === 'pending'">
-        <button type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Duyệt" @click="decide(row, 'approved', reload)"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
-        <button type="button" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Từ chối" @click="decide(row, 'rejected', reload)"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Từ chối</span></button>
+        <button v-if="can('/hr/leaves', 'approve')" type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Duyệt" @click="decide(row, 'approved', reload)"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
+        <button v-if="can('/hr/leaves', 'approve')" type="button" class="act bg-rose-50 hover:bg-rose-100 text-rose-700" title="Từ chối" @click="decide(row, 'rejected', reload)"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span class="sr-only">Từ chối</span></button>
       </template>
     </template>
   </CrudPage>

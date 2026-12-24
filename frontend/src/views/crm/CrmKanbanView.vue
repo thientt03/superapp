@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { computed, onMounted, reactive, ref } from 'vue'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -78,7 +79,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
 <template>
   <div class="space-y-6">
     <PageHeader title="Cơ Hội" subtitle="Quản lý quy trình đàm phán và cơ hội kinh doanh.">
-      <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="Object.assign(stageForm, { open: true, name: '', error: '' })">
+      <button v-if="can('/crm/kanban', 'create')" type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="Object.assign(stageForm, { open: true, name: '', error: '' })">
         <i class="fa-solid fa-plus mr-1.5"></i>Thêm Trạng Thái
       </button>
     </PageHeader>
@@ -102,7 +103,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
           </div>
           <div class="flex items-center space-x-1">
             <span class="px-2 py-0.5 bg-white rounded-full text-xs font-bold text-slate-600" data-testid="stage-count">{{ byStage(s.value).length }}</span>
-            <button type="button" :aria-label="`Thêm cơ hội vào ${s.label}`" class="w-6 h-6 rounded-full hover:bg-white text-slate-500" @click="openForm(undefined, s.value)"><i class="fa-solid fa-plus text-xs"></i></button>
+            <button v-if="can('/crm/kanban', 'create')" type="button" :aria-label="`Thêm cơ hội vào ${s.label}`" class="w-6 h-6 rounded-full hover:bg-white text-slate-500" @click="openForm(undefined, s.value)"><i class="fa-solid fa-plus text-xs"></i></button>
           </div>
         </div>
         <p class="text-xs font-semibold text-slate-500 mb-3" data-testid="stage-total">{{ vnd(total(s.value)) }}</p>
@@ -160,7 +161,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
         </select>
       </div>
       <p v-if="error" role="alert" class="text-xs text-rose-600">{{ error }}</p>
-      <button v-if="editing" type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="remove(editing)">Xóa cơ hội này</button>
+      <button v-if="can('/crm/kanban', 'delete') && (editing)" type="button" class="text-xs font-semibold text-rose-600 hover:underline" @click="remove(editing)">Xóa cơ hội này</button>
     </FormModal>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { invoiceRepo, vat, type Invoice } from '../../data'
 import { toast } from '../../toast'
@@ -38,7 +39,7 @@ const config: CrudConfig<Invoice> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row }">
-      <button type="button" class="act bg-blue-50 hover:bg-blue-100 text-blue-700" title="Tải PDF/XML" @click="toast(`Đang tải PDF/XML hóa đơn ${row.code}`)"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i><span class="sr-only">Tải PDF/XML</span></button>
+      <button v-if="can('/accounting/invoices', 'export')" type="button" class="act bg-blue-50 hover:bg-blue-100 text-blue-700" title="Tải PDF/XML" @click="toast(`Đang tải PDF/XML hóa đơn ${row.code}`)"><i class="fa-solid fa-file-arrow-down" aria-hidden="true"></i><span class="sr-only">Tải PDF/XML</span></button>
     </template>
   </CrudPage>
 </template>

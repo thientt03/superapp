@@ -6,7 +6,7 @@ import PageHeader from '../../components/PageHeader.vue'
 import { itemRepo, orderRepo, poRepo, reqRepo, type Item } from '../../data'
 import { getInventoryReport } from '../../data/stats'
 import { vnd } from '../../format'
-import { hasFlag } from '../../session'
+import { can, hasFlag } from '../../session'
 import { toast } from '../../toast'
 
 const router = useRouter()
@@ -44,7 +44,7 @@ onMounted(load)
 <template>
   <div class="space-y-6">
     <PageHeader title="Tổng Quan Kho & Tồn Kho" subtitle="Quản lý nhập xuất vật tư, điều chuyển kho và kiểm kê an toàn tồn kho.">
-      <button type="button" class="bg-cyan-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-cyan-700 flex items-center shadow-sm" @click="router.push('/inventory/receipts?new=1')">
+      <button v-if="can('/inventory/receipts', 'create')" type="button" class="bg-cyan-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-cyan-700 flex items-center shadow-sm" @click="router.push('/inventory/receipts?new=1')">
         <i class="fa-solid fa-plus mr-1.5"></i>Tạo Phiếu Nhập Kho
       </button>
     </PageHeader>
@@ -83,7 +83,7 @@ onMounted(load)
                 <span v-else class="status text-emerald-700">Tồn Kho Dồi Dào</span>
               </td>
               <td data-label="" class="px-3 2xl:px-4 py-3.5 text-right">
-                <button v-if="i.qty < i.min_qty" type="button" class="act bg-rose-100 hover:bg-rose-200 text-rose-800" title="Lập PR Mua" @click="makePr(i)"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i><span class="sr-only">Lập PR Mua</span></button>
+                <button v-if="can('/purchase/reqs', 'create') && (i.qty < i.min_qty)" type="button" class="act bg-rose-100 hover:bg-rose-200 text-rose-800" title="Lập PR Mua" @click="makePr(i)"><i class="fa-solid fa-cart-plus" aria-hidden="true"></i><span class="sr-only">Lập PR Mua</span></button>
                 <button v-else type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Vị Trí Kho" @click="toast(`${i.name}: ${i.warehouse}`)"><i class="fa-solid fa-location-dot" aria-hidden="true"></i><span class="sr-only">Vị Trí Kho</span></button>
               </td>
             </tr>

@@ -1,5 +1,5 @@
 -- Phân quyền (RBAC): chi nhánh, phòng ban, tài khoản đăng nhập, nhóm quyền × (màn hình, hành động), phạm vi dữ liệu, nhật ký.
--- Dữ liệu mẫu đặt ở đây để DB test dựng lại là có ngay (mật khẩu demo: demo123, các tài khoản khác: test123).
+-- Tài khoản test (test123) nằm ở app/seeds/, chỉ nạp khi SEED_DEMO=1.
 CREATE TABLE branches (code text PRIMARY KEY, name text NOT NULL, address text NOT NULL DEFAULT '');
 CREATE TABLE departments (
   code text PRIMARY KEY,
@@ -288,80 +288,13 @@ INSERT INTO role_flags (role_id, flag) VALUES
   ('ROLE-WAREHOUSE', 'see_cost'),
   ('ROLE-ACCOUNTANT', 'see_cost'),
   ('ROLE-ACCOUNTANT', 'see_salary');
-INSERT INTO employees (id, full_name) VALUES
-  ('test01', 'Nguyễn Thị Hương'),
-  ('test02', 'Đỗ Minh Quân'),
-  ('test03', 'Vũ Thu Trang'),
-  ('test04', 'Nguyễn Hoàng Long'),
-  ('test05', 'Bùi Ngọc Ánh'),
-  ('test06', 'Hoàng Văn Nam'),
-  ('test07', 'Phan Thị Mai'),
-  ('test08', 'Đặng Quốc Bảo'),
-  ('test09', 'Ngô Thanh Tùng'),
-  ('test10', 'Dương Thị Yến'),
-  ('test11', 'Lý Gia Huy'),
-  ('test12', 'Trịnh Thu Hà'),
-  ('test13', 'Đinh Công Sơn'),
-  ('test14', 'Mai Phương Thảo'),
-  ('test15', 'Tạ Đức Anh'),
-  ('test16', 'Lương Bích Ngọc'),
-  ('test17', 'Hồ Quang Vinh'),
-  ('test18', 'Châu Mỹ Linh'),
-  ('test19', 'Kiều Tuấn Kiệt'),
-  ('test20', 'Nguyễn Khánh Vy')
-ON CONFLICT (id) DO NOTHING;
+-- tài khoản quản trị demo (trước đây là tài khoản cứng trong auth.py); đổi mật khẩu khi lên production
 UPDATE employees e SET username = v.u, password_salt = v.s, password_hash = v.h, department_code = v.d
 FROM (VALUES
-  ('u1', 'demo', '\x840e5579ffbe965df602288a05a2384f'::bytea, '\x495c2ff7a7fb543fed2696fdddd223c310b6d47e7950338dcf98934ca6934d5e'::bytea, 'PB-BGD'),
-  ('u2', 'tranthib', '\xb1ce75f053eeed1a499f8d7431ac1586'::bytea, '\x346da3ebe059f83e83a490c8ed4274dac4e7ec14688cfe2b5e8f45422daf4ef4'::bytea, 'PB-0001'),
-  ('u3', 'levanc', '\x965550463be949e4528488257abec486'::bytea, '\x79cf623d7c70055aacd0394110737b8a34135e05b3601f5e6fd67bc82fb3d619'::bytea, 'PB-0004'),
-  ('u4', 'phamthid', '\xbbccdd921b9c6245d934f53acd1ff7d7'::bytea, '\xea914be2b40508cf62a682d550f6d2f895dcb760b204d6667bceb49ce7ba8283'::bytea, 'PB-0003'),
-  ('test01', 'test01', '\x16e744537527a502c5571494355861d6'::bytea, '\xea6de0426eb867dd601453287d171fae82ff007aea60513172db7134271658a2'::bytea, 'PB-KT'),
-  ('test02', 'test02', '\xc406b4e0a1f6939f2975bb4257e22471'::bytea, '\x6fe8f877bfd7226879c0b88521608c04c69a98efcd9454ae7dcbc8cd492f02fa'::bytea, 'PB-KT'),
-  ('test03', 'test03', '\xac9bd877e74bdfac84b8f811e1139cde'::bytea, '\x36fd937d598ee0b42e0a49a3ba9d3117d058f09eeffa303c7061e6010f52fbb9'::bytea, 'PB-KT'),
-  ('test04', 'test04', '\xae93db2ee12e57ac404e88f218710e09'::bytea, '\x670a5b66470e6440705ac2b3e12c4de3b17dfbadfaa84cd713e364b1b93ff972'::bytea, 'PB-KT'),
-  ('test05', 'test05', '\xa81ed47876b9d3bfb44954a140727595'::bytea, '\xf0476cc1a94f4cf42dcf08761ea7ed97bd787862e011917939c41faacc51a496'::bytea, 'PB-KT'),
-  ('test06', 'test06', '\x817a50a6545de5b90c77f19678499b91'::bytea, '\xd0fa57bc6f9342a635e73d17e85a8e772ae8dd165d499cdbc579030ddfbf5c82'::bytea, 'PB-KT-HN'),
-  ('test07', 'test07', '\x689fa105cebe0d3ce56ac083175008e1'::bytea, '\xc2e5dcc5ba784d372e48e2ff16ed0f27cfab9044049de9ec5e2e8015283a3135'::bytea, 'PB-KT-HN'),
-  ('test08', 'test08', '\x5bf65f491620d163b001e98000a06b60'::bytea, '\xbff98896e2b0cf2fa803fb929616a639d053fa51d1fbcbc189dda04df0807ed9'::bytea, 'PB-KT-HN'),
-  ('test09', 'test09', '\xd47961ed5e414c8cd253c37995a052d1'::bytea, '\x155f2683b99b1bdfbe3972fbf074dde90b11e3a1c176e2dd05700d3912d1cb0b'::bytea, 'PB-0001'),
-  ('test10', 'test10', '\xb45c22a6e103deb8f99828afa865b7bb'::bytea, '\xc63570316073afc9267b357016f2e2fc7e0c73ce52f348d075f4af615ebceb4b'::bytea, 'PB-0001'),
-  ('test11', 'test11', '\x12fdc329de0bfcd8a8702c28fe35b5ba'::bytea, '\x93f02fe284ee010f0820c113292643827e0872ed6bab511fe447a5e7f0f343c2'::bytea, 'PB-0004'),
-  ('test12', 'test12', '\x9fb2a70c8e4ed312252bfb65d51d3ca1'::bytea, '\x7d7bb04c9b49e359955145d42bdae40453653fba746492c5721d759726b7db28'::bytea, 'PB-0004'),
-  ('test13', 'test13', '\xd501f99fed32098dd61aa6cc75dcbd34'::bytea, '\x8ffc05e4b13b98512fcc3b96fe944202339618b88e3dcab579ed67bf0467d201'::bytea, 'PB-0002'),
-  ('test14', 'test14', '\xbce46d0d1c127a52def1aea14c45377e'::bytea, '\xe1fca8dc430255d2a478994b1d68520ae9bab4bc28e6abf7b192d8ba63a2af31'::bytea, 'PB-0002'),
-  ('test15', 'test15', '\x4732db95d85205cdf830d5996769e30a'::bytea, '\xc94f203c89f7fcd743eaca87b6aed8aa0cbc4e5c2a2069183d6e5db8aac927d3'::bytea, 'PB-0003'),
-  ('test16', 'test16', '\x9935d6d6cb0da28f0601d50396945c85'::bytea, '\x77273aefa74517157ee7494643d6d619947c55d1d6482d3a04b42b4f2375551b'::bytea, 'PB-0003'),
-  ('test17', 'test17', '\x79e286434a8ba104d6dec767203ef0cb'::bytea, '\xcb6c8088dfe0ff6c2572775be9c9d03da6a947cf067c73f83589e78530aa5c14'::bytea, 'PB-0004'),
-  ('test18', 'test18', '\x099ea09ae1252776ee3d52bc7482646b'::bytea, '\xf41a107425218d04f9c32acd6d0e18dc9712d877cdec6928b5d861b7ec054ee3'::bytea, 'PB-KT'),
-  ('test19', 'test19', '\x391f3b5c9ced81d143d59079fd3a0d12'::bytea, '\x0e49fd9613fbd86ac6931c3105f499fe756ef023d8fd1b07e6d889f8d7f2cc17'::bytea, 'PB-KT'),
-  ('test20', 'test20', '\x308c9e369a5c2ecc1dc9a7e24a883e68'::bytea, '\x1ec932abab12274bda03eeabb032d80ad93ee135bfbd7787119c54c18eaf7915'::bytea, 'PB-KT')
+  ('u1', 'demo', '\x840e5579ffbe965df602288a05a2384f'::bytea, '\x495c2ff7a7fb543fed2696fdddd223c310b6d47e7950338dcf98934ca6934d5e'::bytea, 'PB-BGD')
 ) AS v(id, u, s, h, d) WHERE e.id = v.id;
-INSERT INTO user_roles (employee_id, role_id) VALUES
-  ('u1', 'ROLE-ADMIN'),
-  ('u2', 'ROLE-SALE-LEAD'),
-  ('u3', 'ROLE-SALE'),
-  ('u4', 'ROLE-ACCOUNTANT'),
-  ('test01', 'ROLE-KTV'),
-  ('test02', 'ROLE-KTV'),
-  ('test03', 'ROLE-KTV'),
-  ('test04', 'ROLE-KTV'),
-  ('test05', 'ROLE-KTV'),
-  ('test06', 'ROLE-KTV'),
-  ('test07', 'ROLE-KTV'),
-  ('test08', 'ROLE-KTV'),
-  ('test09', 'ROLE-SALE'),
-  ('test10', 'ROLE-SALE'),
-  ('test11', 'ROLE-SALE'),
-  ('test12', 'ROLE-SALE'),
-  ('test13', 'ROLE-WAREHOUSE'),
-  ('test14', 'ROLE-WAREHOUSE'),
-  ('test15', 'ROLE-ACCOUNTANT'),
-  ('test16', 'ROLE-ACCOUNTANT'),
-  ('test17', 'ROLE-SALE-LEAD'),
-  ('test18', 'ROLE-KTV'),
-  ('test19', 'ROLE-KTV'),
-  ('test20', 'ROLE-KTV');
+INSERT INTO user_roles (employee_id, role_id) VALUES ('u1', 'ROLE-ADMIN');
+
 -- quyền cũ is_admin chuyển thành nhóm Quản trị viên
 INSERT INTO user_roles (employee_id, role_id) SELECT id, 'ROLE-ADMIN' FROM employees WHERE is_admin ON CONFLICT DO NOTHING;
 ALTER TABLE employees DROP COLUMN is_admin;

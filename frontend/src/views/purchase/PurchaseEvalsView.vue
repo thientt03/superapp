@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import PageHeader from '../../components/PageHeader.vue'
 import { toast } from '../../toast'
 
@@ -12,7 +13,7 @@ const CARDS = [
 <template>
   <div class="space-y-6">
     <PageHeader title="Đánh Giá Nhà Cung Cấp" subtitle="Quản lý quy trình mua hàng vật tư, yêu cầu PR, báo giá RFQ, NCC và đơn mua PO.">
-      <button type="button" class="bg-amber-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-amber-700 flex items-center shadow-sm" @click="toast('Tạo phiếu đánh giá SLA NCC thành công!')">
+      <button v-if="can('/purchase/evals', 'create')" type="button" class="bg-amber-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-amber-700 flex items-center shadow-sm" @click="toast('Tạo phiếu đánh giá SLA NCC thành công!')">
         <i class="fa-solid fa-star mr-1.5"></i>Đánh Giá NCC
       </button>
     </PageHeader>

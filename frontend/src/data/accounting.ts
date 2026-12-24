@@ -1,4 +1,5 @@
-import { createMemoryRepo, RepoError, withRules, type Entity, type Repository } from './repository'
+import { RepoError, withRules, type Entity, type Repository } from './repository'
+import { createRepo } from './rest'
 
 export interface CashVoucher extends Entity { date: string; kind: string; partner: string; memo: string; method: string; amount: number; ref?: string; applied?: boolean }
 export interface Receivable extends Entity { customer: string; so: string; due: string; total: number; paid: number }
@@ -39,16 +40,16 @@ export const vat = (net: number, rate: number) => Math.round((net * rate) / 100)
 const paidRule = (r: { total: number; paid: number }) => {
   if (r.paid < 0 || r.paid > r.total) throw new RepoError('Số đã thanh toán phải từ 0 đến tổng giá trị')
 }
-export const receivableRepo = withRules(createMemoryRepo(receivables, { codePrefix: 'AR', searchFields: ['customer', 'so'] }), paidRule)
-export const payableRepo = withRules(createMemoryRepo(payables, { codePrefix: 'AP', searchFields: ['vendor', 'po'] }), paidRule)
+export const receivableRepo = withRules(createRepo('accounting.receivables', receivables, { codePrefix: 'AR', searchFields: ['customer', 'so'] }), paidRule)
+export const payableRepo = withRules(createRepo('accounting.payables', payables, { codePrefix: 'AP', searchFields: ['vendor', 'po'] }), paidRule)
 
-export const invoiceRepo = withRules(createMemoryRepo(invoices, { codePrefix: 'HDDT', searchFields: ['code', 'customer', 'tax_code'] }), (r) => {
+export const invoiceRepo = withRules(createRepo('accounting.invoices', invoices, { codePrefix: 'HDDT', searchFields: ['code', 'customer', 'tax_code'] }), (r) => {
   if (!(r.net > 0)) throw new RepoError('Tiền chưa thuế phải lớn hơn 0')
   if (![0, 5, 8, 10].includes(Number(r.vat_rate))) throw new RepoError('Thuế suất VAT phải là 0, 5, 8 hoặc 10%')
 })
 
 // Bút toán chỉ lưu khi Nợ = Có (> 0) và hai tài khoản khác nhau
-export const ledgerRepo = withRules(createMemoryRepo(ledger, { codePrefix: 'BT', searchFields: ['code', 'memo'] }), (r) => {
+export const ledgerRepo = withRules(createRepo('accounting.ledger', ledger, { codePrefix: 'BT', searchFields: ['code', 'memo'] }), (r) => {
   if (!(r.debit_amount > 0) || !(r.credit_amount > 0)) throw new RepoError('Số tiền Nợ và Có phải lớn hơn 0')
   if (r.debit_amount !== r.credit_amount) throw new RepoError('Bút toán không cân: tổng Nợ phải bằng tổng Có')
   if (r.debit_account === r.credit_account) throw new RepoError('Tài khoản Nợ và Có phải khác nhau')
@@ -56,7 +57,7 @@ export const ledgerRepo = withRules(createMemoryRepo(ledger, { codePrefix: 'BT',
 
 // Phiếu thu/chi có tham chiếu SO (thu) hoặc PO (chi) khớp công nợ thì cộng vào "đã thanh toán" (không vượt dư nợ).
 // Phiếu đã ghi vào công nợ thì không sửa/xoá.
-const cashBase = createMemoryRepo(cash, { codePrefix: 'PT', searchFields: ['code', 'partner', 'memo', 'ref'] })
+const cashBase = createRepo('accounting.cash', cash, { codePrefix: 'PT', searchFields: ['code', 'partner', 'memo', 'ref'] })
 export const cashRepo: Repository<CashVoucher> = {
   ...cashBase,
   async create(input) {

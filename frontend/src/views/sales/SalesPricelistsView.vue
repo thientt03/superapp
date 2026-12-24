@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { onMounted, reactive, ref } from 'vue'
 import FormModal from '../../components/FormModal.vue'
 import PageHeader from '../../components/PageHeader.vue'
@@ -40,7 +41,7 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
 <template>
   <div class="space-y-6">
     <PageHeader title="Chính Sách Bảng Giá & Chiết Khấu Bán Hàng" subtitle="Quản lý lập báo giá, đơn hàng, hợp đồng và chính sách giá bán.">
-      <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="openForm()">
+      <button v-if="can('/sales/pricelists', 'create')" type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 flex items-center shadow-sm" @click="openForm()">
         <i class="fa-solid fa-plus mr-1.5"></i>Thêm Bảng Giá
       </button>
     </PageHeader>
@@ -50,8 +51,8 @@ const inp = 'w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:o
         <h4 class="font-bold text-slate-800">{{ p.policy }}</h4>
         <p class="text-xs text-slate-500">{{ p.note }}</p>
         <div class="pt-2 space-x-1.5">
-          <button type="button" :aria-label="`Sửa ${p.name}`" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg" @click="openForm(p)">Sửa</button>
-          <button type="button" :aria-label="`Xóa ${p.name}`" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg" @click="remove(p)">Xóa</button>
+          <button v-if="can('/sales/pricelists', 'edit')" type="button" :aria-label="`Sửa ${p.name}`" class="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg" @click="openForm(p)">Sửa</button>
+          <button v-if="can('/sales/pricelists', 'delete')" type="button" :aria-label="`Xóa ${p.name}`" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold rounded-lg" @click="remove(p)">Xóa</button>
         </div>
       </article>
       <p v-if="!rows.length" class="text-slate-400 text-sm">Không có dữ liệu</p>

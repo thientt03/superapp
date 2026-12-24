@@ -1,4 +1,6 @@
-import { createMemoryRepo, type Entity } from './repository'
+import { orgBranches, orgDepartments } from '../api'
+import { createMemoryRepo, type Entity, type Repository } from './repository'
+import { createRepo, restRepo } from './rest'
 
 // Danh mục tổ chức THÔ (không rule). Màn hình dùng branchRepo/departmentRepo/positionRepo trong settings.ts.
 export interface Branch extends Entity { name: string; address: string; manager: string }
@@ -24,6 +26,11 @@ const positions: Position[] = [
   { id: '5', code: 'VT-0005', name: 'Kế Toán Viên', department: 'PB-0003', level: 'staff', status: 'active' },
 ]
 
-export const branchBase = createMemoryRepo(branches, { codePrefix: 'CN', searchFields: ['code', 'name', 'address'] })
-export const departmentBase = createMemoryRepo(departments, { codePrefix: 'PB', searchFields: ['code', 'name'] })
-export const positionBase = createMemoryRepo(positions, { codePrefix: 'VT', searchFields: ['code', 'name'] })
+// Chi nhánh/phòng ban là bảng thật ở server (dùng cho phạm vi dữ liệu); id = mã. Chạy test thì dùng repo bộ nhớ.
+const orgRepo = <T extends Entity>(api: typeof orgBranches, seed: T[], codePrefix: string, search: (keyof T)[]): Repository<T> =>
+  import.meta.env.MODE === 'test'
+    ? createMemoryRepo(seed, { codePrefix, searchFields: search })
+    : restRepo<T>({ list: () => api.list<T>(), create: (b) => api.create<T>(b), update: (id, b) => api.update<T>(id, b), remove: api.remove, search })
+export const branchBase = orgRepo(orgBranches, branches, 'CN', ['code', 'name', 'address'])
+export const departmentBase = orgRepo(orgDepartments, departments, 'PB', ['code', 'name'])
+export const positionBase = createRepo('settings.positions', positions, { codePrefix: 'VT', searchFields: ['code', 'name'] })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { receivableRepo, type Receivable } from '../../data'
 import { vnd } from '../../format'
@@ -34,7 +35,7 @@ const config: CrudConfig<Receivable> = {
 <template>
   <CrudPage :config="config">
     <template #header>
-      <button type="button" class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 shadow-sm" @click="toast('Gửi thông báo đối soát công nợ toàn bộ khách hàng!')">Gửi Đối Soát KH</button>
+      <button v-if="can('/accounting/receivables', 'edit')" type="button" class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-xl font-semibold text-xs hover:bg-slate-50 shadow-sm" @click="toast('Gửi thông báo đối soát công nợ toàn bộ khách hàng!')">Gửi Đối Soát KH</button>
     </template>
     <template #top="{ rows }">
       <div class="bg-white px-6 py-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-2">
@@ -43,7 +44,7 @@ const config: CrudConfig<Receivable> = {
       </div>
     </template>
     <template #actions="{ row }">
-      <button type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Nhắc Nợ" @click="toast(`Đã gửi nhắc nợ tới ${row.customer}`)"><i class="fa-solid fa-bell" aria-hidden="true"></i><span class="sr-only">Nhắc Nợ</span></button>
+      <button v-if="can('/accounting/receivables', 'edit')" type="button" class="act bg-slate-100 hover:bg-slate-200 text-slate-700" title="Nhắc Nợ" @click="toast(`Đã gửi nhắc nợ tới ${row.customer}`)"><i class="fa-solid fa-bell" aria-hidden="true"></i><span class="sr-only">Nhắc Nợ</span></button>
     </template>
   </CrudPage>
 </template>

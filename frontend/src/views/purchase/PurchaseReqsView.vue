@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import { reqRepo, rfqRepo, type PurchaseReq } from '../../data'
 import { toast } from '../../toast'
@@ -55,7 +56,7 @@ const config: CrudConfig<PurchaseReq> = {
 <template>
   <CrudPage :config="config">
     <template #actions="{ row, reload }">
-      <button v-if="row.status !== 'rfq'" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Tạo RFQ" @click="toRfq(row, reload)"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span class="sr-only">Tạo RFQ</span></button>
+      <button v-if="can('/purchase/rfq', 'create') && (row.status !== 'rfq')" type="button" class="act bg-amber-50 hover:bg-amber-100 text-amber-700" title="Tạo RFQ" @click="toRfq(row, reload)"><i class="fa-solid fa-file-circle-plus" aria-hidden="true"></i><span class="sr-only">Tạo RFQ</span></button>
     </template>
   </CrudPage>
 </template>

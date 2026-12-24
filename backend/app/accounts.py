@@ -4,7 +4,7 @@ import secrets
 
 import psycopg
 
-from app import db
+from app import db, records
 from app.rbac import ADMIN_ROLE, Conflict, Invalid, NotFound
 
 ITER = 600_000
@@ -15,17 +15,133 @@ def hash_password(password: str) -> tuple[bytes, bytes]:
     return salt, hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITER)
 
 
+BRANCH_SELECT = "SELECT code AS id, code, name, address, manager FROM branches"
+DEPT_SELECT = """SELECT d.code AS id, d.code, d.name, d.branch_code, d.parent_code, b.name AS branch_name,
+       d.branch_code AS branch, COALESCE(d.parent_code, '') AS parent, d.head, d.status
+FROM departments d JOIN branches b ON b.code = d.branch_code"""
+
+
 def branches() -> list[dict]:
     with db.pool().connection() as conn:
-        return conn.execute("SELECT code, name, address FROM branches ORDER BY code").fetchall()
+        return conn.execute(BRANCH_SELECT + " ORDER BY code").fetchall()
 
 
 def departments() -> list[dict]:
     with db.pool().connection() as conn:
-        return conn.execute(
-            """SELECT d.code, d.name, d.branch_code, d.parent_code, b.name AS branch_name
-               FROM departments d JOIN branches b ON b.code = d.branch_code ORDER BY d.code"""
-        ).fetchall()
+        return conn.execute(DEPT_SELECT + " ORDER BY d.code").fetchall()
+
+
+def _one(conn, sql: str, code: str) -> dict:
+    r = conn.execute(sql, (code,)).fetchone()
+    if r is None:
+        raise NotFound
+    return r
+
+
+def _org_write(fn, in_use: str):
+    try:
+        return fn()
+    except psycopg.errors.UniqueViolation:
+        raise Conflict("Mã đã tồn tại")
+    except psycopg.errors.ForeignKeyViolation:
+        raise Conflict(in_use)
+
+
+def _next_code(conn, table: str, prefix: str) -> str:
+    n = conn.execute(
+        rf"SELECT COALESCE(MAX((substring(code from '^{prefix}-(\d+)$'))::int), 0) AS n FROM {table}"
+    ).fetchone()["n"]
+    return f"{prefix}-{n + 1:04d}"
+
+
+def save_branch(code: str | None, b) -> dict:
+    """code None = tạo mới."""
+    f = b.model_dump(exclude_unset=True, exclude_none=True)
+    with db.pool().connection() as conn, conn.transaction():
+        if code is None:
+            if not f.get("name"):
+                raise Invalid("Cần tên chi nhánh")
+            new = f.get("code") or _next_code(conn, "branches", "CN")
+            _org_write(lambda: conn.execute(
+                "INSERT INTO branches (code, name, address, manager) VALUES (%s, %s, %s, %s)",
+                (new, f["name"], f.get("address", ""), f.get("manager", "")),
+            ), "")
+        else:
+            cur = _one(conn, BRANCH_SELECT + " WHERE code = %s", code)
+            new = f.get("code", code)
+            _org_write(lambda: conn.execute(
+                "UPDATE branches SET code = %s, name = %s, address = %s, manager = %s WHERE code = %s",
+                (new, f.get("name", cur["name"]), f.get("address", cur["address"]), f.get("manager", cur["manager"]), code),
+            ), "Không thể đổi mã đang được sử dụng")
+        return _one(conn, BRANCH_SELECT + " WHERE code = %s", new)
+
+
+def delete_branch(code: str) -> None:
+    with db.pool().connection() as conn, conn.transaction():
+        _one(conn, BRANCH_SELECT + " WHERE code = %s", code)
+        if n := conn.execute("SELECT count(*) AS n FROM departments WHERE branch_code = %s", (code,)).fetchone()["n"]:
+            raise Conflict(f"Chi nhánh đang có {n} phòng ban")
+        conn.execute("DELETE FROM branches WHERE code = %s", (code,))
+
+
+def _dept_in_use(conn, code: str) -> str | None:
+    if n := conn.execute("SELECT count(*) AS n FROM employees WHERE department_code = %s", (code,)).fetchone()["n"]:
+        return f"Phòng ban đang có {n} tài khoản"
+    if n := conn.execute("SELECT count(*) AS n FROM departments WHERE parent_code = %s", (code,)).fetchone()["n"]:
+        return f"Phòng ban đang có {n} phòng ban con"
+    return records.uses_department(conn, code)
+
+
+def _check_parent(conn, code: str | None, parent: str | None) -> None:
+    """Phòng ban cha phải tồn tại và không phải chính nó hay con cháu của nó."""
+    if not parent:
+        return
+    seen, p = set(), parent
+    while p:
+        if p == code or p in seen:
+            raise Invalid("Phòng ban cha không hợp lệ")
+        seen.add(p)
+        r = conn.execute("SELECT parent_code FROM departments WHERE code = %s", (p,)).fetchone()
+        if r is None:
+            raise Invalid("Phòng ban cha không hợp lệ")
+        p = r["parent_code"]
+
+
+def save_department(code: str | None, b) -> dict:
+    f = b.model_dump(exclude_unset=True, exclude_none=True)
+    with db.pool().connection() as conn, conn.transaction():
+        if code is None:
+            if not f.get("name") or not f.get("branch"):
+                raise Invalid("Cần tên và chi nhánh của phòng ban")
+            cur = {"name": "", "branch": "", "parent": "", "head": "", "status": "active"}
+        else:
+            cur = _one(conn, DEPT_SELECT + " WHERE d.code = %s", code)
+        new = f.get("code") or code or _next_code(conn, "departments", "PB")
+        row = {k: f.get(k, cur[k]) for k in ("name", "branch", "parent", "head", "status")}
+        if code is not None and new != code and (why := _dept_in_use(conn, code)):
+            raise Conflict(f"Không thể đổi mã đang được sử dụng ({why.lower()})")
+        _check_parent(conn, code, row["parent"])
+        if not conn.execute("SELECT 1 FROM branches WHERE code = %s", (row["branch"],)).fetchone():
+            raise Invalid("Chi nhánh không tồn tại")
+        args = (new, row["name"], row["branch"], row["parent"] or None, row["head"], row["status"])
+        if code is None:
+            _org_write(lambda: conn.execute(
+                "INSERT INTO departments (code, name, branch_code, parent_code, head, status) VALUES (%s, %s, %s, %s, %s, %s)", args
+            ), "")
+        else:
+            _org_write(lambda: conn.execute(
+                "UPDATE departments SET code = %s, name = %s, branch_code = %s, parent_code = %s, head = %s, status = %s WHERE code = %s",
+                (*args, code),
+            ), "Không thể đổi mã đang được sử dụng")
+        return _one(conn, DEPT_SELECT + " WHERE d.code = %s", new)
+
+
+def delete_department(code: str) -> None:
+    with db.pool().connection() as conn, conn.transaction():
+        _one(conn, DEPT_SELECT + " WHERE d.code = %s", code)
+        if why := _dept_in_use(conn, code):
+            raise Conflict(why)
+        conn.execute("DELETE FROM departments WHERE code = %s", (code,))
 
 
 ACCOUNT_SELECT = """

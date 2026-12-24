@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { onMounted, ref } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { getAccountingReport } from '../../data/stats'
@@ -12,7 +13,7 @@ onMounted(async () => (r.value = await getAccountingReport()))
 <template>
   <div v-if="r" class="space-y-6">
     <PageHeader title="Hệ Thống Báo Cáo Tài Chính Theo Chuẩn Mực Kế Toán (VAS/IFRS)" subtitle="Quản lý dòng tiền, sổ quỹ thu chi, công nợ phải thu/phải trả và hóa đơn điện tử.">
-      <button type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 shadow-sm" @click="toast('Đã xuất bộ Báo Cáo Tài Chính quý thành công!')">Xuất BCTC PDF</button>
+      <button v-if="can('/accounting/reports', 'export')" type="button" class="bg-brand-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-brand-700 shadow-sm" @click="toast('Đã xuất bộ Báo Cáo Tài Chính quý thành công!')">Xuất BCTC PDF</button>
     </PageHeader>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <article class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">

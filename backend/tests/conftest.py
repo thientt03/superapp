@@ -7,6 +7,7 @@ _url = os.environ.get("TEST_DATABASE_URL")
 if not _url:
     pytest.exit("Cần TEST_DATABASE_URL, chạy: docker compose up -d postgres")
 os.environ["DATABASE_URL"] = _url
+os.environ["SEED_DEMO"] = "1"
 os.environ.setdefault("PHOTO_DIR", tempfile.mkdtemp(prefix="superapp-photos-"))
 
 

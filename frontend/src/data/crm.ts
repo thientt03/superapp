@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
-import { createMemoryRepo, RepoError, type Entity } from './repository'
+import { RepoError, type Entity } from './repository'
+import { createRepo } from './rest'
 
 export interface Opportunity extends Entity { title: string; customer: string; value: number; owner: string; stage: string; age: string }
 export interface Customer extends Entity { name: string; tax_code: string; rep: string; phone: string; email: string; industry: string; tier: string; revenue: number }
@@ -58,8 +59,8 @@ const tickets: Ticket[] = [
   { id: '3', code: 'TCK-0918', title: 'Yêu cầu cấp lại hóa đơn GTGT điện tử', detail: 'Khách hàng bị thất lạc email hóa đơn tháng 10...', customer: 'Công ty Cổ phần Nam Long', phone: '0988.777.666', channel: 'Zalo OA', priority: 'medium', status: 'resolved', sla: 'Đúng hạn', owner: 'Trần Thị Hoa' },
 ]
 
-export const opportunityRepo = createMemoryRepo(opportunities, { codePrefix: 'CH', searchFields: ['title', 'customer', 'owner'] })
-export const customerRepo = createMemoryRepo(customers, { codePrefix: 'KH', searchFields: ['name', 'code', 'rep', 'tax_code'] })
-export const segmentRepo = createMemoryRepo(segments, { codePrefix: 'QT', searchFields: ['tier', 'condition'] })
-export const activityRepo = createMemoryRepo(activities, { codePrefix: 'LH', searchFields: ['title', 'customer', 'location'] })
-export const ticketRepo = createMemoryRepo(tickets, { codePrefix: 'TCK', searchFields: ['code', 'title', 'customer'] })
+export const opportunityRepo = createRepo('crm.opportunities', opportunities, { codePrefix: 'CH', searchFields: ['title', 'customer', 'owner'] })
+export const customerRepo = createRepo('crm.customers', customers, { codePrefix: 'KH', searchFields: ['name', 'code', 'rep', 'tax_code'] })
+export const segmentRepo = createRepo('crm.segments', segments, { codePrefix: 'QT', searchFields: ['tier', 'condition'] })
+export const activityRepo = createRepo('crm.activities', activities, { codePrefix: 'LH', searchFields: ['title', 'customer', 'location'] })
+export const ticketRepo = createRepo('crm.tickets', tickets, { codePrefix: 'TCK', searchFields: ['code', 'title', 'customer'] })

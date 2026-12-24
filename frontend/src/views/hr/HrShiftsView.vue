@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import CrudPage, { type CrudConfig } from '../../components/CrudPage.vue'
 import KpiCard from '../../components/KpiCard.vue'
 import { OT_COEF, otHours, overtimeRepo, type Overtime } from '../../data'
@@ -62,7 +63,7 @@ const config: CrudConfig<Overtime> = {
       </div>
     </template>
     <template #actions="{ row, reload }">
-      <button v-if="row.status === 'pending'" type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Duyệt" @click="approve(row, reload)"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
+      <button v-if="can('/hr/shifts', 'approve') && (row.status === 'pending')" type="button" class="act bg-emerald-50 hover:bg-emerald-100 text-emerald-700" title="Duyệt" @click="approve(row, reload)"><i class="fa-solid fa-check" aria-hidden="true"></i><span class="sr-only">Duyệt</span></button>
     </template>
   </CrudPage>
 </template>

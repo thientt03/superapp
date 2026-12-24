@@ -169,3 +169,35 @@ describe('ẩn theo quyền', () => {
     expect(w.text()).toContain('Lương Cơ Bản')
   })
 })
+
+describe('dữ liệu phân hệ ở server', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('createRepo gọi /api/records; thiếu quyền xem thì rỗng, thiếu quyền ghi thì báo lỗi của server', async () => {
+    vi.stubEnv('MODE', 'production')
+    const { createRepo } = await import('../data/rest')
+    const repo = createRepo<{ id: string; code: string; customer: string }>('sales.quotations', [], { codePrefix: 'BG', searchFields: ['customer'] })
+    let deny = false
+    const f = mockFetch((_u, i) =>
+      deny ? res(403, { detail: 'Bạn không có quyền tạo ở màn này' })
+        : (i.method ?? 'GET') === 'GET' ? res(200, [{ id: '1', code: 'BG-1', customer: 'Hòa Bình' }, { id: '2', code: 'BG-2', customer: 'TMA' }])
+        : res(201, { id: '3', code: 'BG-3', customer: 'Mới' }))
+    expect((await repo.list({ search: 'hoa binh' })).map((r) => r.id)).toEqual(['1'])
+    expect((await repo.create({ customer: 'Mới' })).code).toBe('BG-3')
+    expect(calls(f, 'POST', '/api/records/sales.quotations')).toHaveLength(1)
+    deny = true
+    expect(await repo.list()).toEqual([])
+    await expect(repo.create({ customer: 'X' })).rejects.toThrow('Bạn không có quyền tạo ở màn này')
+  })
+
+  it('nút Duyệt nghỉ phép chỉ hiện khi có quyền Duyệt', async () => {
+    perms.value = { admin: false, screens: { '/hr/leaves': ['view'] }, scopes: {}, flags: [] }
+    const w = await mountAt('/hr/leaves', () => import('../views/hr/HrLeavesView.vue'))
+    await flushPromises()
+    expect(w.findAll('tbody tr').length).toBeGreaterThan(0)
+    expect(w.find('[title="Duyệt"]').exists()).toBe(false)
+    perms.value = { ...perms.value, screens: { '/hr/leaves': ['view', 'approve'] } }
+    await flushPromises()
+    expect(w.find('[title="Duyệt"]').exists()).toBe(true)
+  })
+})

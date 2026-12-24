@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { can } from '../../session'
 import { onMounted, ref } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { getInventoryReport } from '../../data/stats'
@@ -12,7 +13,7 @@ onMounted(async () => (report.value = await getInventoryReport()))
 <template>
   <div v-if="report" class="space-y-6">
     <PageHeader title="Báo Cáo Tổng Hợp Xuất - Nhập - Tồn Định Kỳ" subtitle="Theo dõi chi tiết giá trị đầu kỳ, tổng nhập, tổng xuất và tồn cuối kỳ của toàn bộ hệ thống kho.">
-      <button type="button" class="bg-cyan-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-cyan-700 flex items-center shadow-sm" @click="toast('Đã xuất báo cáo Excel')">
+      <button v-if="can('/inventory/reports', 'export')" type="button" class="bg-cyan-600 text-white px-4 py-2 rounded-xl font-semibold text-xs hover:bg-cyan-700 flex items-center shadow-sm" @click="toast('Đã xuất báo cáo Excel')">
         <i class="fa-solid fa-file-excel mr-1.5"></i><span>Xuất Báo Cáo Excel</span>
       </button>
     </PageHeader>
