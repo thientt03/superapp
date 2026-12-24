@@ -297,12 +297,15 @@ describe('CrmInboxView', () => {
 })
 
 describe('CrmInboxView ảnh', () => {
-  it('hiện ảnh từ máy chủ Zalo kèm chú thích, link lạ vẫn là chữ', async () => {
+  it('hiện ảnh, sticker từ máy chủ Zalo, tệp thành thẻ tải về; link lạ vẫn là chữ', async () => {
     const img = 'https://photo-stal-17.zdn.vn/gr/jpg/a/b.jpg'
     const msgs = [
       { id: 1, direction: 'in' as const, body: `[Ảnh] ${img}\nanh xem giúp`, sender: null, created_at: '2026-12-23T10:00:00+07:00', by_agent: false },
       { id: 2, direction: 'in' as const, body: '[Ảnh] https://evil.test/x.jpg', sender: null, created_at: '2026-12-23T10:01:00+07:00', by_agent: false },
       { id: 3, direction: 'in' as const, body: '[Ảnh] https://zdn.vn.evil.test/x.jpg', sender: null, created_at: '2026-12-23T10:02:00+07:00', by_agent: false },
+      { id: 4, direction: 'in' as const, body: '[Sticker] https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=1&size=130', sender: null, created_at: '2026-12-23T10:03:00+07:00', by_agent: false },
+      { id: 5, direction: 'in' as const, body: '[Tệp] https://file-stal-7.dlfl.vn/gr/abc\nBáo giá Q4.xlsx', sender: null, created_at: '2026-12-23T10:04:00+07:00', by_agent: false },
+      { id: 6, direction: 'in' as const, body: '[Sticker] https://evil.test/s.png', sender: null, created_at: '2026-12-23T10:05:00+07:00', by_agent: false },
     ]
     mockFetch((u, i) => (/\/api\/inbox\/conversations\/\d+$/.test(u) ? res(200, detail({ messages: msgs })) : handler([conv()])(u, i)))
     const w = await mountView('/crm/inbox?c=1')
@@ -314,6 +317,14 @@ describe('CrmInboxView ảnh', () => {
     expect(imgs[0].element.closest('a')!.getAttribute('rel')).toBe('noopener noreferrer')
     expect(w.text()).toContain('anh xem giúp')
     expect(w.text()).toContain('[Ảnh] https://evil.test/x.jpg')
+    expect(w.findAll('img[alt="Sticker"]').map((x) => x.attributes('src'))).toEqual(['https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=1&size=130'])
+    expect(w.text()).toContain('[Sticker] https://evil.test/s.png')
+    const file = w.find('a[data-file]')
+    expect(file.attributes('href')).toBe('https://file-stal-7.dlfl.vn/gr/abc')
+    expect(file.attributes('rel')).toBe('noopener noreferrer')
+    expect(file.text()).toContain('Báo giá Q4.xlsx')
+    expect(file.text()).toContain('Tệp · file-stal-7.dlfl.vn')
+    expect(file.find('i.fa-file-excel').exists()).toBe(true)
     w.unmount()
   })
 })

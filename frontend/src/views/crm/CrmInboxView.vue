@@ -63,19 +63,48 @@ const RISK: Record<string, { label: string; cls: string }> = {
   medium: { label: 'Rủi ro vừa', cls: 'bg-amber-100 text-amber-800' },
   high: { label: 'Rủi ro cao', cls: 'bg-rose-100 text-rose-700' },
 }
-// Ảnh Zalo: dòng đầu "[Ảnh] https://…zdn.vn/…", chú thích ở dòng sau. Chỉ hiện ảnh từ máy chủ ảnh Zalo:
-// tin khách tự gõ "[Ảnh] link-lạ" không được làm trình duyệt nhân viên tự tải link đó.
-const IMG = /^\[(?:Ảnh|GIF)\] (https:\/\/\S+)(?:\n([\s\S]*))?$/
-function imageOf(body: string): { src: string; caption: string } | null {
-  const m = IMG.exec(body)
+// Tin đính kèm từ bridge: dòng đầu "[Nhãn] link", chú thích/tên tệp ở các dòng sau.
+// Ảnh/sticker chỉ hiện khi link thuộc máy chủ ảnh Zalo: tin khách tự gõ "[Ảnh] link-lạ" không được làm
+// trình duyệt nhân viên tự tải link đó. Tệp thì chỉ là link bấm mới mở, nên nhận mọi link http(s).
+type Attach =
+  | { kind: 'image' | 'sticker'; src: string; caption: string }
+  | { kind: 'file'; label: string; href: string; name: string; host: string; caption: string }
+const ATTACH = /^\[([^\]\n]{1,20})\] (https?:\/\/\S+)(?:\n([\s\S]*))?$/
+const FILE_LABELS = new Set(['Tệp', 'Video', 'Ghi âm', 'Liên kết', 'Tin đặc biệt'])
+const FILE_ICON: Record<string, string> = {
+  xls: 'fa-file-excel text-emerald-600', xlsx: 'fa-file-excel text-emerald-600', csv: 'fa-file-csv text-emerald-600',
+  doc: 'fa-file-word text-blue-600', docx: 'fa-file-word text-blue-600', pdf: 'fa-file-pdf text-rose-600',
+  ppt: 'fa-file-powerpoint text-orange-600', pptx: 'fa-file-powerpoint text-orange-600',
+  zip: 'fa-file-zipper text-amber-600', rar: 'fa-file-zipper text-amber-600', mp4: 'fa-file-video text-violet-600',
+}
+function attachOf(body: string): Attach | null {
+  const m = ATTACH.exec(body)
   if (!m) return null
+  const [, label, link, rest = ''] = m
+  let url: URL
   try {
-    if (!/(^|\.)(zdn|zadn)\.vn$/.test(new URL(m[1]).hostname)) return null
+    url = new URL(link)
   } catch {
     return null
   }
-  return { src: m[1], caption: m[2] ?? '' }
+  const zaloImage = url.protocol === 'https:' && /(^|\.)(zdn|zadn)\.vn$/.test(url.hostname)
+  if ((label === 'Ảnh' || label === 'GIF') && zaloImage) return { kind: 'image', src: link, caption: rest }
+  if (label === 'Sticker' && zaloImage) return { kind: 'sticker', src: link, caption: '' }
+  if (!FILE_LABELS.has(label)) return null
+  const [first = '', ...more] = rest.split('\n')
+  let name = first.trim()
+  if (!name) {
+    try {
+      name = decodeURIComponent(url.pathname.split('/').pop() || '') || url.hostname
+    } catch {
+      name = url.hostname
+    }
+  }
+  return { kind: 'file', label, href: link, name, host: url.hostname, caption: more.join('\n') }
 }
+const fileIcon = (name: string) => FILE_ICON[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'fa-file text-slate-500'
+// Mỗi tin tính một lần, không gọi lại attachOf nhiều lần trong template
+const shown = computed(() => (current.value?.messages ?? []).map((m) => ({ m, a: attachOf(m.body) })))
 // Dòng xem trước ở danh sách: bỏ link dài của ảnh/tệp, giữ nhãn và chú thích
 const preview = (text: string) => text.replace(/^\[([^\]\n]{1,20})\] https?:\/\/\S+\n?/, '[$1] ')
 // Ảnh tải xong làm khung chat cao thêm: đang ở cuối thì giữ ở cuối, đang cuộn đọc tin cũ thì thôi
@@ -451,19 +480,47 @@ watch(
           </div>
 
           <div ref="thread" class="flex-1 overflow-y-auto min-h-[18rem] max-h-[60vh] lg:max-h-none px-4 py-4 space-y-3 bg-slate-50/60">
-            <div v-for="m in current.messages" :key="m.id" :class="['flex', m.direction === 'out' ? 'justify-end' : 'justify-start']">
+            <div v-for="{ m, a } in shown" :key="m.id" :class="['flex', m.direction === 'out' ? 'justify-end' : 'justify-start']">
               <div class="max-w-[80%]">
+                <img
+                  v-if="a?.kind === 'sticker'"
+                  :src="a.src"
+                  alt="Sticker"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  class="w-28 h-28 object-contain"
+                  @load="imageLoaded"
+                />
                 <div
+                  v-else
                   :class="[
                     'px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words',
                     m.direction === 'in' ? 'bg-white border border-slate-200 text-slate-800 rounded-bl-md' : m.by_agent ? 'bg-violet-600 text-white rounded-br-md' : 'bg-brand-600 text-white rounded-br-md',
                   ]"
                 >
-                  <template v-if="imageOf(m.body)">
-                    <a :href="imageOf(m.body)!.src" target="_blank" rel="noopener noreferrer" class="block -mx-1.5 -mt-0.5" title="Mở ảnh gốc">
-                      <img :src="imageOf(m.body)!.src" alt="Ảnh trong tin nhắn" loading="lazy" referrerpolicy="no-referrer" class="max-w-full max-h-72 rounded-xl object-contain" @load="imageLoaded" />
+                  <template v-if="a?.kind === 'image'">
+                    <a :href="a.src" target="_blank" rel="noopener noreferrer" class="block -mx-1.5 -mt-0.5" title="Mở ảnh gốc">
+                      <img :src="a.src" alt="Ảnh trong tin nhắn" loading="lazy" referrerpolicy="no-referrer" class="max-w-full max-h-72 rounded-xl object-contain" @load="imageLoaded" />
                     </a>
-                    <div v-if="imageOf(m.body)!.caption" class="mt-1.5">{{ imageOf(m.body)!.caption }}</div>
+                    <div v-if="a.caption" class="mt-1.5">{{ a.caption }}</div>
+                  </template>
+                  <template v-else-if="a?.kind === 'file'">
+                    <a
+                      :href="a.href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-file
+                      :class="['flex items-center gap-3 -mx-1 rounded-xl p-2 min-w-[14rem] whitespace-normal', m.direction === 'in' ? 'bg-slate-50 hover:bg-slate-100' : 'bg-white/15 hover:bg-white/25']"
+                      :title="`Tải về ${a.name}`"
+                    >
+                      <i :class="['fa-solid text-2xl shrink-0', a.label === 'Liên kết' ? 'fa-link text-sky-600' : fileIcon(a.name), m.direction === 'in' ? '' : '!text-white']"></i>
+                      <span class="min-w-0 flex-1">
+                        <span class="block font-semibold truncate">{{ a.name }}</span>
+                        <span :class="['block text-[11px] truncate', m.direction === 'in' ? 'text-slate-500' : 'text-white/80']">{{ a.label }} · {{ a.host }}</span>
+                      </span>
+                      <i :class="['fa-solid shrink-0', a.label === 'Liên kết' ? 'fa-arrow-up-right-from-square' : 'fa-download']" aria-hidden="true"></i>
+                    </a>
+                    <div v-if="a.caption" class="mt-1.5">{{ a.caption }}</div>
                   </template>
                   <template v-else>{{ m.body }}</template>
                 </div>

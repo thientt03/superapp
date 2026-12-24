@@ -16,7 +16,7 @@ const LABELS = {
 const ID = /^[0-9A-Za-z_-]{1,64}$/
 
 const IMAGE_URL = /^https:\/\/[^\s]+\.(?:zdn|zadn)\.vn\/|\.(?:jpe?g|png|gif|webp)(?:\?|$)/i
-const STICKER = /^\[\^\d+,\d+\^\]$/
+const STICKER = /^\[\^\d+,(\d+)\^\]$/
 const str = (x) => (typeof x === 'string' ? x.trim() : '')
 
 /**
@@ -28,10 +28,20 @@ export function attachText(label, url, caption) {
   return caption && caption !== url ? `${head}\n${caption}` : head
 }
 
-/** Chữ hiển thị của một tin: văn bản giữ nguyên, ảnh/tệp thành "[Ảnh] link" + chú thích. */
-export function textOf(data) {
+/** Mã sticker của tin trực tiếp ({id, catId}) hoặc tin đồng bộ ("[^bộ,mã^]"); null nếu không phải sticker. */
+export function stickerIdOf(msgType, content) {
+  if (typeof content === 'string') return STICKER.exec(content.trim())?.[1] ?? null
+  return msgType === 'chat.sticker' && content?.id ? String(content.id) : null
+}
+
+const stickerText = (id, stickers) => attachText('Sticker', stickers.get(id) ?? '', '')
+
+/** Chữ hiển thị của một tin: văn bản giữ nguyên, ảnh/tệp thành "[Ảnh] link" + chú thích, sticker thành "[Sticker] link ảnh". */
+export function textOf(data, stickers = new Map()) {
   const c = data?.content
-  if (typeof c === 'string') return STICKER.test(c.trim()) ? '[Sticker]' : c.trim()
+  const sid = stickerIdOf(data?.msgType, c)
+  if (sid) return stickerText(sid, stickers)
+  if (typeof c === 'string') return c.trim()
   if (!c || typeof c !== 'object') return ''
   const url = str(c.href) || str(c.thumb)
   const caption = [str(c.title), str(c.description)].filter((x) => x && x !== url).join('\n')
@@ -39,9 +49,10 @@ export function textOf(data) {
 }
 
 /** Tin đồng bộ từ điện thoại: chữ ở content (có thể rỗng), ảnh/tệp nằm trong meta.attachs. */
-export function syncedText(m) {
+export function syncedText(m, stickers = new Map()) {
   const content = str(m.content)
-  if (STICKER.test(content)) return '[Sticker]'
+  const sid = stickerIdOf('', content)
+  if (sid) return stickerText(sid, stickers)
   const att = (m.meta?.attachs ?? []).find((a) => str(a.href) || str(a.thumb))
   if (!att) {
     const parsed = parseContent(m.content)
@@ -56,9 +67,9 @@ export function syncedText(m) {
 export const threadKey = (threadId, isGroup) => (isGroup ? 'g:' : 'u:') + threadId
 
 /** Tin zca-js (UserMessage/GroupMessage) → sự kiện cho /api/bridge/zalo-personal/events; null nếu bỏ qua. */
-export function toEvent(m, { history, names, selfName }) {
+export function toEvent(m, { history, names, selfName, stickers }) {
   const isGroup = m.type === 1
-  const text = textOf(m.data).slice(0, 2000)
+  const text = textOf(m.data, stickers).slice(0, 2000)
   const msgId = String(m.data?.msgId ?? '')
   const ts = Number(m.data?.ts)
   if (!text || !ID.test(String(m.threadId)) || !ID.test(msgId) || !(ts > 0)) return null
@@ -147,7 +158,7 @@ function parseContent(s) {
 }
 
 /** Hội thoại đồng bộ từ điện thoại (api.syncMessages) → sự kiện tin cũ. Tên người gửi tra trong names với khoá "s:<uid>". */
-export function syncedToEvents(conv, { ownId, names, selfName }) {
+export function syncedToEvents(conv, { ownId, names, selfName, stickers = new Map() }) {
   if (!conv.threadId) return []
   return conv.messages
     .map((m) =>
@@ -156,7 +167,7 @@ export function syncedToEvents(conv, { ownId, names, selfName }) {
           type: conv.type,
           threadId: conv.threadId,
           isSelf: m.uidFrom === ownId,
-          data: { msgId: m.msgId !== '0' ? m.msgId : 'c' + m.cliMsgId, ts: m.ts, content: syncedText(m), msgType: '', dName: names.get('s:' + m.uidFrom) },
+          data: { msgId: m.msgId !== '0' ? m.msgId : 'c' + m.cliMsgId, ts: m.ts, content: syncedText(m, stickers), msgType: '', dName: names.get('s:' + m.uidFrom) },
         },
         { history: true, names, selfName },
       ),

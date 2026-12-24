@@ -11,7 +11,7 @@ import { unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { LoginQRCallbackEventType as QR, SyncDeviceStatus, ThreadType, Zalo } from 'zca-js'
-import { Pacer, deviceNameOf, loadSession, olderId, saveSession, syncedToEvents, threadKey, toEvent, typingMs } from './lib.js'
+import { Pacer, deviceNameOf, loadSession, olderId, saveSession, stickerIdOf, syncedToEvents, threadKey, toEvent, typingMs } from './lib.js'
 
 const env = process.env
 const cfg = {
@@ -31,6 +31,7 @@ const OPTS = { selfListen: true, checkUpdate: false, logging: false }
 // sync: lần đồng bộ tin cũ từ điện thoại gần nhất
 const st = { state: 'logged_out', account_name: null, qr: null, error: null, sync: null }
 const names = new Map()
+const stickers = new Map() // mã sticker -> link ảnh
 const sentIds = new Set()
 const pacer = new Pacer({ minGapMs: Number(env.ZALO_MIN_GAP_MS || 4000), perHour: Number(env.ZALO_MAX_PER_HOUR || 60) })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -179,6 +180,24 @@ async function resolveNames(msgs) {
   await lookupNames(users, groups)
 }
 
+/** Link ảnh sticker còn thiếu: zca-js gửi 1 yêu cầu/sticker nên tra từng lô 5, nghỉ giữa các lô, nhớ lại kết quả. */
+async function resolveStickers(ids) {
+  const todo = [...new Set(ids.filter(Boolean))].filter((id) => !stickers.has(id))
+  for (let i = 0; i < todo.length && api; i += 5) {
+    const batch = todo.slice(i, i + 5)
+    try {
+      for (const d of await api.getStickersDetail(batch.map(Number))) {
+        const url = d?.stickerWebpUrl || d?.stickerUrl
+        if (url) stickers.set(String(d.id), url)
+      }
+    } catch (e) {
+      log('không lấy được sticker:', e.message)
+    }
+    batch.forEach((id) => stickers.has(id) || stickers.set(id, '')) // không tra lại mãi sticker lỗi
+    if (i + 5 < todo.length) await sleep(800 + Math.random() * 700)
+  }
+}
+
 // ---------- Đồng bộ tin cũ từ điện thoại (như nút "Đồng bộ tin nhắn" của Zalo Web) ----------
 // Tin 1-1 không lưu trên máy chủ Zalo: chỉ điện thoại có. Điện thoại phải đang online và người dùng bấm đồng ý.
 
@@ -207,9 +226,10 @@ async function syncFromPhone(days) {
       } else users.add(c.threadId)
     }
     await lookupNames(users, groups)
+    await resolveStickers(res.conversations.flatMap((c) => c.messages.map((m) => stickerIdOf('', m.content))))
     let n = 0
     for (const c of res.conversations)
-      for (const ev of syncedToEvents(c, { ownId, names, selfName: st.account_name })) {
+      for (const ev of syncedToEvents(c, { ownId, names, selfName: st.account_name, stickers })) {
         push(ev)
         n++
       }
@@ -225,7 +245,8 @@ async function syncFromPhone(days) {
 
 async function onMessage(m) {
   await resolveNames([m])
-  const ev = toEvent(m, { history: false, names, selfName: st.account_name })
+  await resolveStickers([stickerIdOf(m.data?.msgType, m.data?.content)])
+  const ev = toEvent(m, { history: false, names, selfName: st.account_name, stickers })
   if (!ev) return
   if (!ev.is_self) return push(ev)
   // Tin của chính số công ty: có thể là tin ERP vừa gửi vọng lại. Chờ sendMessage trả id rồi mới xét.
@@ -255,8 +276,9 @@ async function syncHistory() {
       if (!msgs.length) break
       msgs.forEach((m) => seen.add(String(m.data.msgId)))
       await resolveNames(msgs)
+      await resolveStickers(msgs.map((m) => stickerIdOf(m.data?.msgType, m.data?.content)))
       for (const m of msgs) {
-        const ev = toEvent(m, { history: true, names, selfName: st.account_name })
+        const ev = toEvent(m, { history: true, names, selfName: st.account_name, stickers })
         if (ev) push(ev)
       }
       lastId = msgs.map((m) => String(m.data.msgId)).reduce(olderId)

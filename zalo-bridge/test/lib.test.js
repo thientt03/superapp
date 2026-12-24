@@ -95,3 +95,14 @@ test('ảnh giữ link kể cả khi có chú thích; ảnh đồng bộ lấy l
   assert.equal(syncedText({ content: '[^10302,21455^]' }), '[Sticker]')
   assert.equal(syncedText({ content: 'chào' }), 'chào')
 })
+
+test('sticker: tin trực tiếp và tin đồng bộ thành "[Sticker] link ảnh" khi đã tra được', async () => {
+  const { textOf, syncedText, stickerIdOf } = await import('../src/lib.js')
+  const map = new Map([['99859', 'https://zalo-api.zadn.vn/api/emoticon/sticker/webpc?eid=99859']])
+  assert.equal(stickerIdOf('chat.sticker', { id: 99859, catId: 12740 }), '99859')
+  assert.equal(stickerIdOf('', '[^12740,99859^]'), '99859')
+  assert.equal(stickerIdOf('webchat', 'chào'), null)
+  assert.equal(textOf({ msgType: 'chat.sticker', content: { id: 99859, catId: 12740 } }, map), '[Sticker] ' + map.get('99859'))
+  assert.equal(syncedText({ content: '[^12740,99859^]' }, map), '[Sticker] ' + map.get('99859'))
+  assert.equal(syncedText({ content: '[^1,2^]' }, map), '[Sticker]')
+})
