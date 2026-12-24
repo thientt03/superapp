@@ -513,12 +513,16 @@ def personal_events(events: list) -> None:
         with db.pool().connection() as conn, conn.transaction():
             # Hội thoại đồng bộ về để "Đang mở" như danh sách chat trên Zalo; tin cũ không soạn nháp, không đếm chưa đọc
             conv_id = _upsert_conversation(conn, ch, key, ev.thread_name, at, ev.is_group)
-            if not conn.execute(
+            # Đồng bộ lại: tin đã có thì sửa nội dung (vd. ảnh trước đây thiếu link), không tính là tin mới
+            row = conn.execute(
                 """INSERT INTO inbox_messages (conversation_id, direction, body, external_message_id, created_at, sender_name)
-                   VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",
+                   VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO UPDATE SET body = EXCLUDED.body
+                   WHERE %s AND inbox_messages.sender_id IS NULL AND inbox_messages.body IS DISTINCT FROM EXCLUDED.body
+                   RETURNING (xmax = 0) AS inserted""",
                 (conv_id, "out" if ev.is_self else "in", text, ev.msg_id, at,
-                 ev.sender_name[:200] if (ev.is_group or ev.is_self) and ev.sender_name else None),
-            ).rowcount:
+                 ev.sender_name[:200] if (ev.is_group or ev.is_self) and ev.sender_name else None, ev.history),
+            ).fetchone()
+            if row is None or not row["inserted"]:
                 continue
             conn.execute(
                 """UPDATE inbox_conversations SET last_message_preview = CASE WHEN %s >= last_message_at THEN %s ELSE last_message_preview END,

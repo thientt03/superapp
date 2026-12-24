@@ -15,13 +15,42 @@ const LABELS = {
 }
 const ID = /^[0-9A-Za-z_-]{1,64}$/
 
-/** Chữ hiển thị của một tin: văn bản giữ nguyên, tệp/ảnh thành nhãn "[Ảnh] tiêu đề". */
+const IMAGE_URL = /^https:\/\/[^\s]+\.(?:zdn|zadn)\.vn\/|\.(?:jpe?g|png|gif|webp)(?:\?|$)/i
+const STICKER = /^\[\^\d+,\d+\^\]$/
+const str = (x) => (typeof x === 'string' ? x.trim() : '')
+
+/**
+ * Tin đính kèm thành 1 dòng "[Nhãn] link", chú thích (nếu có) ở các dòng sau.
+ * Web nhận dạng dòng đầu "[Ảnh] https://…zdn.vn/…" để hiện ảnh.
+ */
+export function attachText(label, url, caption) {
+  const head = `[${label}]${url ? ' ' + url : ''}`
+  return caption && caption !== url ? `${head}\n${caption}` : head
+}
+
+/** Chữ hiển thị của một tin: văn bản giữ nguyên, ảnh/tệp thành "[Ảnh] link" + chú thích. */
 export function textOf(data) {
   const c = data?.content
-  if (typeof c === 'string') return c.trim()
+  if (typeof c === 'string') return STICKER.test(c.trim()) ? '[Sticker]' : c.trim()
   if (!c || typeof c !== 'object') return ''
-  const detail = [c.title, c.description, c.href].find((x) => typeof x === 'string' && x.trim()) ?? ''
-  return `[${LABELS[data.msgType] ?? 'Tin đặc biệt'}]${detail ? ' ' + detail.trim() : ''}`
+  const url = str(c.href) || str(c.thumb)
+  const caption = [str(c.title), str(c.description)].filter((x) => x && x !== url).join('\n')
+  return attachText(LABELS[data.msgType] ?? 'Tin đặc biệt', url, caption)
+}
+
+/** Tin đồng bộ từ điện thoại: chữ ở content (có thể rỗng), ảnh/tệp nằm trong meta.attachs. */
+export function syncedText(m) {
+  const content = str(m.content)
+  if (STICKER.test(content)) return '[Sticker]'
+  const att = (m.meta?.attachs ?? []).find((a) => str(a.href) || str(a.thumb))
+  if (!att) {
+    const parsed = parseContent(m.content)
+    return typeof parsed === 'object' ? textOf({ msgType: '', content: parsed }) : content
+  }
+  const url = str(att.href) || str(att.thumb)
+  const isImage = /photo|image/i.test(att.type ?? '') || IMAGE_URL.test(url)
+  const caption = [content.startsWith('{') ? '' : content, str(att.title)].filter((x) => x && x !== url).join('\n')
+  return attachText(isImage ? 'Ảnh' : 'Tệp', url, caption)
 }
 
 export const threadKey = (threadId, isGroup) => (isGroup ? 'g:' : 'u:') + threadId
@@ -108,7 +137,7 @@ export async function saveSession(file, { imei, userAgent, cookie }) {
 /** So sánh id tin Zalo (chuỗi số lớn hơn Number an toàn). */
 export const olderId = (a, b) => (BigInt(a) < BigInt(b) ? a : b)
 
-const parseContent = (s) => {
+function parseContent(s) {
   try {
     const v = JSON.parse(s)
     return v && typeof v === 'object' ? v : s
@@ -127,7 +156,7 @@ export function syncedToEvents(conv, { ownId, names, selfName }) {
           type: conv.type,
           threadId: conv.threadId,
           isSelf: m.uidFrom === ownId,
-          data: { msgId: m.msgId !== '0' ? m.msgId : 'c' + m.cliMsgId, ts: m.ts, content: parseContent(m.content), msgType: '', dName: names.get('s:' + m.uidFrom) },
+          data: { msgId: m.msgId !== '0' ? m.msgId : 'c' + m.cliMsgId, ts: m.ts, content: syncedText(m), msgType: '', dName: names.get('s:' + m.uidFrom) },
         },
         { history: true, names, selfName },
       ),

@@ -63,6 +63,26 @@ const RISK: Record<string, { label: string; cls: string }> = {
   medium: { label: 'Rủi ro vừa', cls: 'bg-amber-100 text-amber-800' },
   high: { label: 'Rủi ro cao', cls: 'bg-rose-100 text-rose-700' },
 }
+// Ảnh Zalo: dòng đầu "[Ảnh] https://…zdn.vn/…", chú thích ở dòng sau. Chỉ hiện ảnh từ máy chủ ảnh Zalo:
+// tin khách tự gõ "[Ảnh] link-lạ" không được làm trình duyệt nhân viên tự tải link đó.
+const IMG = /^\[(?:Ảnh|GIF)\] (https:\/\/\S+)(?:\n([\s\S]*))?$/
+function imageOf(body: string): { src: string; caption: string } | null {
+  const m = IMG.exec(body)
+  if (!m) return null
+  try {
+    if (!/(^|\.)(zdn|zadn)\.vn$/.test(new URL(m[1]).hostname)) return null
+  } catch {
+    return null
+  }
+  return { src: m[1], caption: m[2] ?? '' }
+}
+// Dòng xem trước ở danh sách: bỏ link dài của ảnh/tệp, giữ nhãn và chú thích
+const preview = (text: string) => text.replace(/^\[([^\]\n]{1,20})\] https?:\/\/\S+\n?/, '[$1] ')
+// Ảnh tải xong làm khung chat cao thêm: đang ở cuối thì giữ ở cuối, đang cuộn đọc tin cũ thì thôi
+function imageLoaded(e: Event) {
+  const t = thread.value
+  if (t && t.scrollHeight - t.scrollTop - t.clientHeight <= (e.target as HTMLElement).clientHeight + 80) t.scrollTop = t.scrollHeight
+}
 const minutesLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000)) : null)
 const thread = ref<HTMLElement | null>(null)
 const composer = ref<HTMLTextAreaElement | null>(null)
@@ -364,7 +384,7 @@ watch(
                 <span class="ml-auto shrink-0 text-[11px] text-slate-400">{{ shortTime(c.last_message_at) }}</span>
               </div>
               <div class="flex items-center gap-2">
-                <span :class="['truncate text-xs', c.unread ? 'text-slate-800' : 'text-slate-500']">{{ c.last_message_preview }}</span>
+                <span :class="['truncate text-xs', c.unread ? 'text-slate-800' : 'text-slate-500']">{{ preview(c.last_message_preview) }}</span>
                 <span v-if="c.unread" class="ml-auto shrink-0 min-w-[1.25rem] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center">{{ c.unread }}</span>
               </div>
               <div class="text-[11px] mt-0.5 truncate" :class="c.assignees.length ? 'text-slate-500' : 'text-amber-600'">
@@ -439,7 +459,13 @@ watch(
                     m.direction === 'in' ? 'bg-white border border-slate-200 text-slate-800 rounded-bl-md' : m.by_agent ? 'bg-violet-600 text-white rounded-br-md' : 'bg-brand-600 text-white rounded-br-md',
                   ]"
                 >
-                  {{ m.body }}
+                  <template v-if="imageOf(m.body)">
+                    <a :href="imageOf(m.body)!.src" target="_blank" rel="noopener noreferrer" class="block -mx-1.5 -mt-0.5" title="Mở ảnh gốc">
+                      <img :src="imageOf(m.body)!.src" alt="Ảnh trong tin nhắn" loading="lazy" referrerpolicy="no-referrer" class="max-w-full max-h-72 rounded-xl object-contain" @load="imageLoaded" />
+                    </a>
+                    <div v-if="imageOf(m.body)!.caption" class="mt-1.5">{{ imageOf(m.body)!.caption }}</div>
+                  </template>
+                  <template v-else>{{ m.body }}</template>
                 </div>
                 <div :class="['text-[11px] text-slate-400 mt-1', m.direction === 'out' ? 'text-right' : '']">
                   <span v-if="m.by_agent" class="text-violet-600 font-semibold"><i class="fa-solid fa-robot mr-0.5"></i>Agent · </span>

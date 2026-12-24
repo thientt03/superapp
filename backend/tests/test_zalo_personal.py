@@ -196,3 +196,15 @@ def test_sync_from_phone_passes_days_and_shows_progress(monkeypatch):
     assert calls[0] == ("POST", "/sync-history", {"days": 90})
     assert client.post("/api/zalo-personal/sync?days=0").status_code == 422
     assert client.post("/api/zalo-personal/sync?days=400").status_code == 422
+
+
+def test_resync_fixes_body_of_existing_message():
+    t = tid()
+    push(ev(t, "[Ảnh] anh xem giúp", msg="p1"))
+    push(ev(t, "[Ảnh] https://photo-stal-1.zdn.vn/a.jpg\nanh xem giúp", msg="p1", history=True))
+    c, d = conv(t)
+    assert [m["body"] for m in d["messages"]] == ["[Ảnh] https://photo-stal-1.zdn.vn/a.jpg\nanh xem giúp"]
+    assert c["unread"] == 1  # sửa nội dung không tính là tin mới
+    push(ev(t, "[Ảnh] khác", msg="p1"))  # tin trực tiếp gửi lại không ghi đè
+    _, d = conv(t)
+    assert d["messages"][0]["body"].startswith("[Ảnh] https://")

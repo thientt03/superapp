@@ -74,7 +74,7 @@ test('syncedToEvents: tin đồng bộ từ điện thoại thành tin cũ, nh�
   }
   const [a, b] = syncedToEvents(conv, { ownId: 'me', names, selfName: 'NgayDem' })
   assert.deepEqual([a.thread_name, a.sender_name, a.is_self, a.history, a.text], ['Nhóm A', 'Chú Tư', false, true, 'Mai giao nhé'])
-  assert.deepEqual([b.msg_id, b.is_self, b.sender_name, b.text], ['c2', true, 'NgayDem', '[Tin đặc biệt] bao-gia.pdf'])
+  assert.deepEqual([b.msg_id, b.is_self, b.sender_name, b.text], ['c2', true, 'NgayDem', '[Tin đặc biệt] https://f\nbao-gia.pdf'])
   assert.deepEqual(syncedToEvents({ threadId: null, type: 0, messages: [conv.messages[0]] }, { ownId: 'me', names, selfName: '' }), [])
 })
 
@@ -82,4 +82,16 @@ test('deviceNameOf khớp userAgent', async () => {
   const { deviceNameOf } = await import('../src/lib.js')
   assert.equal(deviceNameOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0'), 'Firefox - Windows')
   assert.equal(deviceNameOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'), 'Chrome - Mac OS')
+})
+
+test('ảnh giữ link kể cả khi có chú thích; ảnh đồng bộ lấy link trong đính kèm; mã sticker thành [Sticker]', async () => {
+  const { textOf, syncedText } = await import('../src/lib.js')
+  const img = 'https://photo-stal-17.zdn.vn/gr/jpg/a/b.jpg'
+  assert.equal(textOf({ msgType: 'chat.photo', content: { title: 'anh xem giúp em', href: img, thumb: 'x' } }), `[Ảnh] ${img}\nanh xem giúp em`)
+  assert.equal(textOf({ content: '[^12740,99859^]' }), '[Sticker]')
+  assert.equal(syncedText({ content: '', meta: { attachs: [{ href: img }] } }), `[Ảnh] ${img}`)
+  assert.equal(syncedText({ content: 'duyệt giúp e', meta: { attachs: [{ type: 'photo', thumb: 'https://x.test/t' }] } }), '[Ảnh] https://x.test/t\nduyệt giúp e')
+  assert.equal(syncedText({ content: '', meta: { attachs: [{ title: 'hd.pdf', href: 'https://f.test/hd.pdf' }] } }), '[Tệp] https://f.test/hd.pdf\nhd.pdf')
+  assert.equal(syncedText({ content: '[^10302,21455^]' }), '[Sticker]')
+  assert.equal(syncedText({ content: 'chào' }), 'chào')
 })

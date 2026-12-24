@@ -295,3 +295,25 @@ describe('CrmInboxView', () => {
     w.unmount()
   })
 })
+
+describe('CrmInboxView ảnh', () => {
+  it('hiện ảnh từ máy chủ Zalo kèm chú thích, link lạ vẫn là chữ', async () => {
+    const img = 'https://photo-stal-17.zdn.vn/gr/jpg/a/b.jpg'
+    const msgs = [
+      { id: 1, direction: 'in' as const, body: `[Ảnh] ${img}\nanh xem giúp`, sender: null, created_at: '2026-12-23T10:00:00+07:00', by_agent: false },
+      { id: 2, direction: 'in' as const, body: '[Ảnh] https://evil.test/x.jpg', sender: null, created_at: '2026-12-23T10:01:00+07:00', by_agent: false },
+      { id: 3, direction: 'in' as const, body: '[Ảnh] https://zdn.vn.evil.test/x.jpg', sender: null, created_at: '2026-12-23T10:02:00+07:00', by_agent: false },
+    ]
+    mockFetch((u, i) => (/\/api\/inbox\/conversations\/\d+$/.test(u) ? res(200, detail({ messages: msgs })) : handler([conv()])(u, i)))
+    const w = await mountView('/crm/inbox?c=1')
+    await w.find('[data-conv="1"]').trigger('click')
+    await flushPromises()
+    const imgs = w.findAll('img[alt="Ảnh trong tin nhắn"]')
+    expect(imgs).toHaveLength(1)
+    expect(imgs[0].attributes('src')).toBe(img)
+    expect(imgs[0].element.closest('a')!.getAttribute('rel')).toBe('noopener noreferrer')
+    expect(w.text()).toContain('anh xem giúp')
+    expect(w.text()).toContain('[Ảnh] https://evil.test/x.jpg')
+    w.unmount()
+  })
+})
