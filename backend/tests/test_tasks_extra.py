@@ -10,7 +10,7 @@ def test_migrate_idempotent():
         db.migrate(conn)
         db.migrate(conn)
         v = [r["version"] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY 1")]
-    assert v == ["001_init.sql", "002_seed.sql", "003_approvals.sql", "004_approvals_seed.sql", "005_attendance.sql", "006_work_site_map_url.sql", "007_employee_devices.sql", "008_attendance_explanations.sql", "009_explanation_location.sql", "010_inbox.sql", "011_inbox_assignees.sql", "012_agent_data.sql", "013_notifications.sql", "014_agent.sql", "015_auto_topics_in_code.sql", "016_agent_style.sql", "017_assignment_hours.sql", "018_rbac.sql", "019_records.sql", "020_approval_limits.sql", "seeds/018_test_accounts.sql", "seeds/019_demo_records.sql"]
+    assert v == ["001_init.sql", "002_seed.sql", "003_approvals.sql", "004_approvals_seed.sql", "005_attendance.sql", "006_work_site_map_url.sql", "007_employee_devices.sql", "008_attendance_explanations.sql", "009_explanation_location.sql", "010_inbox.sql", "011_inbox_assignees.sql", "012_agent_data.sql", "013_notifications.sql", "014_agent.sql", "015_auto_topics_in_code.sql", "016_agent_style.sql", "017_assignment_hours.sql", "018_rbac.sql", "019_records.sql", "020_approval_limits.sql", "021_zalo_personal.sql", "seeds/018_test_accounts.sql", "seeds/019_demo_records.sql"]
 
 
 def test_assignee_mixed_patch_forbidden_and_unchanged():

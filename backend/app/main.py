@@ -3,7 +3,7 @@ import os
 
 from datetime import date
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -14,9 +14,11 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import accounts, approvals, attendance, auth, db, inbox, maps, notifications, rbac, records, store, tasks
+from app import accounts, approvals, attendance, auth, db, inbox, maps, notifications, rbac, records, store, tasks, zalo_personal
 from app.agent import llm, style
 from app.schemas import (
+    ZaloEvents,
+    ZaloPersonalStatus,
     ApprovalApprove,
     ApprovalCreate,
     ApprovalPage,
@@ -561,6 +563,34 @@ def agent_style_clear():
 @app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(need("/crm/inbox", "edit"))])
 def inbox_simulate(body: SimulateIncoming):
     return _inbox(inbox.simulate, body.channel, body.customer_name, body.body)
+
+
+# ---------- Zalo cá nhân: số chung công ty qua zalo-bridge ----------
+
+
+@app.get("/api/zalo-personal", response_model=ZaloPersonalStatus, dependencies=[Depends(need("/settings/agent"))])
+def zalo_personal_status():
+    with db.pool().connection() as conn:
+        return zalo_personal.status(conn)
+
+
+@app.post("/api/zalo-personal/{cmd}", response_model=ZaloPersonalStatus, dependencies=[Depends(need("/settings/agent", "edit"))])
+def zalo_personal_command(cmd: Literal["login", "logout", "sync"]):
+    try:
+        zalo_personal.command(cmd)
+    except zalo_personal.BridgeError as e:
+        raise HTTPException(502, str(e))
+    return zalo_personal_status()
+
+
+@app.post("/api/bridge/zalo-personal/events")
+def zalo_personal_events(body: ZaloEvents, x_bridge_secret: str | None = Header(None)):
+    try:
+        zalo_personal.check_secret(x_bridge_secret)
+    except zalo_personal.Unauthorized:
+        raise HTTPException(401, "Sai mã bí mật của zalo-bridge")
+    _inbox(inbox.personal_events, body.events)
+    return {"ok": True}
 
 
 # ---------- Phân quyền, tài khoản, tổ chức ----------

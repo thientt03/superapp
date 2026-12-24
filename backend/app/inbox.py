@@ -1,4 +1,4 @@
-"""Hộp thư chung: gom tin nhắn Zalo OA và Fanpage Facebook về một nơi.
+"""Hộp thư chung: gom tin nhắn Zalo OA, Fanpage Facebook và Zalo cá nhân (số chung công ty) về một nơi.
 
 Kênh chưa có token trong biến môi trường thì chạy chế độ giả lập: trả lời chỉ lưu vào DB,
 tin đến tạo bằng /api/inbox/simulate. Điền token là chạy thật, không cần đổi code.
@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
-from app import db, notifications, rbac, store
+from app import db, notifications, rbac, store, zalo_personal
 from app.agent import jobs, style
 from app.schemas import (
     ChannelInfo,
@@ -27,7 +27,8 @@ from app.schemas import (
 
 FB_GRAPH = "https://graph.facebook.com/v21.0/me/messages"
 ZALO_CS = "https://openapi.zalo.me/v3.0/oa/message/cs"
-CHANNEL_NAMES = {"zalo": "Zalo", "facebook": "Facebook"}
+CHANNEL_NAMES = {"zalo": "Zalo", "facebook": "Facebook", "zalo_personal": "Zalo cá nhân"}
+ENV = {"zalo": "ZALO_OA_ACCESS_TOKEN", "facebook": "FB_PAGE_ACCESS_TOKEN", "zalo_personal": "ZALO_BRIDGE_URL"}
 
 
 class NotFound(Exception):
@@ -50,11 +51,11 @@ class ChannelError(Exception):
 
 
 def _token(channel: str) -> str | None:
-    return os.environ.get("ZALO_OA_ACCESS_TOKEN" if channel == "zalo" else "FB_PAGE_ACCESS_TOKEN") or None
+    return os.environ.get(ENV[channel]) or None
 
 
 def channels() -> list[ChannelInfo]:
-    return [ChannelInfo(channel=c, connected=_token(c) is not None) for c in ("zalo", "facebook")]
+    return [ChannelInfo(channel=c, connected=_token(c) is not None) for c in ENV]
 
 
 def _post_json(url: str, payload: dict, headers: dict[str, str]) -> dict:
@@ -68,10 +69,16 @@ def _post_json(url: str, payload: dict, headers: dict[str, str]) -> dict:
         raise ChannelError(f"Không gửi được tin qua kênh: {e}") from e
 
 
-def _send(channel: str, external_user_id: str, text: str) -> None:
+def _send(channel: str, external_user_id: str, text: str) -> str | None:
+    """Trả về id tin trên kênh nếu kênh cho biết (Zalo cá nhân dùng để bỏ trùng tin vọng lại)."""
     token = _token(channel)
     if token is None:
-        return  # giả lập
+        return None  # giả lập
+    if channel == "zalo_personal":
+        try:
+            return zalo_personal.send(external_user_id, text)
+        except zalo_personal.BridgeError as e:
+            raise ChannelError(str(e)) from e
     if channel == "facebook":
         res = _post_json(
             f"{FB_GRAPH}?access_token={urllib.parse.quote(token)}",
@@ -88,6 +95,7 @@ def _send(channel: str, external_user_id: str, text: str) -> None:
         )
         if res.get("error", 0) != 0:
             raise ChannelError("Zalo từ chối tin nhắn: " + str(res.get("message", ""))[:200])
+    return None
 
 
 # ---------- Đọc / ghi hội thoại ----------
@@ -119,6 +127,7 @@ def _conv(r: dict) -> dict:
         last_message_preview=r["last_message_preview"],
         has_draft=r["has_draft"],
         agent_enabled=r["agent_enabled"],
+        is_group=r["is_group"],
     )
 
 
@@ -217,6 +226,7 @@ def _detail(conn, conv_id: int) -> ConversationDetail:
                 sender=Employee(id=m["sender_id"], full_name=m["s_name"], avatar_url=m["s_avatar"]) if m["sender_id"] else None,
                 created_at=_iso(m["created_at"]),
                 by_agent=m["by_agent"],
+                sender_name=m["sender_name"],
             )
             for m in msgs
         ],
@@ -238,27 +248,32 @@ def reply(user_id: str, conv_id: int, body: str) -> ConversationDetail:
     with db.pool().connection() as conn:
         r = _row(conn, conv_id)
     # Gửi ra ngoài trước, không giữ transaction trong lúc chờ Zalo/Facebook; gửi lỗi thì không lưu
-    _send(r["channel"], r["external_user_id"], body)
+    ext_id = _send(r["channel"], r["external_user_id"], body)
     with db.pool().connection() as conn, conn.transaction():
         now = store.now()
-        _store_out(conn, conv_id, body, user_id, False, None, now)
-        # Nhân viên tự trả lời: bỏ nháp đang chờ và cho agent nghỉ ở hội thoại này một lúc
-        conn.execute(
-            "UPDATE inbox_drafts SET status = 'discarded', decided_by = %s, decided_at = %s WHERE conversation_id = %s AND status = 'pending'",
-            (user_id, now, conv_id),
-        )
-        conn.execute(
-            "UPDATE inbox_conversations SET agent_paused_until = %s WHERE id = %s",
-            (now + timedelta(minutes=jobs.settings(conn)["pause_minutes"]), conv_id),
-        )
+        _store_out(conn, conv_id, body, user_id, False, None, now, ext_id)
+        _staff_replied(conn, conv_id, user_id, now)
         return _detail(conn, conv_id)
 
 
-def _store_out(conn, conv_id: int, body: str, sender_id: str | None, by_agent: bool, draft_id: int | None, now: datetime) -> None:
+def _staff_replied(conn, conv_id: int, user_id: str | None, now: datetime) -> None:
+    """Nhân viên tự trả lời (trên ERP hoặc từ điện thoại): bỏ nháp đang chờ và cho agent nghỉ ở hội thoại này một lúc."""
     conn.execute(
-        """INSERT INTO inbox_messages (conversation_id, direction, body, sender_id, by_agent, draft_id, created_at)
-           VALUES (%s, 'out', %s, %s, %s, %s, %s)""",
-        (conv_id, body, sender_id, by_agent, draft_id, now),
+        "UPDATE inbox_drafts SET status = 'discarded', decided_by = %s, decided_at = %s WHERE conversation_id = %s AND status = 'pending'",
+        (user_id, now, conv_id),
+    )
+    conn.execute(
+        "UPDATE inbox_conversations SET agent_paused_until = %s WHERE id = %s",
+        (now + timedelta(minutes=jobs.settings(conn)["pause_minutes"]), conv_id),
+    )
+
+
+def _store_out(conn, conv_id: int, body: str, sender_id: str | None, by_agent: bool, draft_id: int | None, now: datetime,
+               ext_id: str | None = None) -> None:
+    conn.execute(
+        """INSERT INTO inbox_messages (conversation_id, direction, body, sender_id, by_agent, draft_id, created_at, external_message_id)
+           VALUES (%s, 'out', %s, %s, %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",
+        (conv_id, body, sender_id, by_agent, draft_id, now, ext_id),
     )
     conn.execute(
         "UPDATE inbox_conversations SET unread = 0, last_message_at = %s, last_message_preview = %s WHERE id = %s",
@@ -280,14 +295,14 @@ def deliver_draft(draft_id: int, text: str, status: str, user_id: str | None) ->
     if r is None:
         raise Conflict("Nháp không còn ở trạng thái gửi")
     try:
-        _send(r["channel"], r["external_user_id"], text)
+        ext_id = _send(r["channel"], r["external_user_id"], text)
     except ChannelError:
         with db.pool().connection() as conn:
             conn.execute("UPDATE inbox_drafts SET status = 'pending' WHERE id = %s AND status = 'sending'", (draft_id,))
         raise
     with db.pool().connection() as conn, conn.transaction():
         now = store.now()
-        _store_out(conn, r["id"], text, user_id, user_id is None, draft_id, now)
+        _store_out(conn, r["id"], text, user_id, user_id is None, draft_id, now, ext_id)
         d = conn.execute(
             "UPDATE inbox_drafts SET status = %s, final_text = %s, decided_by = %s, decided_at = %s WHERE id = %s RETURNING *",
             (status, text, user_id, now, draft_id),
@@ -328,9 +343,9 @@ def send_agent_text(conv_id: int, text: str, draft_id: int | None) -> None:
     """Agent gửi một câu cố định (vd. câu giữ chân khi quá hạn duyệt)."""
     with db.pool().connection() as conn:
         r = _row(conn, conv_id)
-    _send(r["channel"], r["external_user_id"], text)
+    ext_id = _send(r["channel"], r["external_user_id"], text)
     with db.pool().connection() as conn, conn.transaction():
-        _store_out(conn, conv_id, text, None, True, draft_id, store.now())
+        _store_out(conn, conv_id, text, None, True, draft_id, store.now(), ext_id)
 
 
 def _assignee_ids(conn, conv_id: int) -> list[str]:
@@ -363,23 +378,30 @@ def update(user_id: str, conv_id: int, body: ConversationUpdate) -> Conversation
         return _detail(conn, conv_id)
 
 
-def ingest(channel: str, external_user_id: str, name: str, text: str, external_message_id: str | None, at: datetime) -> int:
+def _upsert_conversation(conn, channel: str, external_user_id: str, name: str, at: datetime, is_group: bool = False,
+                         status: str = "open") -> int:
+    # Nhóm chat ồn, agent mặc định tắt; người phụ trách tự bật nếu muốn
+    return conn.execute(
+        """INSERT INTO inbox_conversations (channel, external_user_id, customer_name, last_message_at, is_group, agent_enabled, status)
+           VALUES (%s, %s, %s, %s, %s, %s, %s)
+           ON CONFLICT (channel, external_user_id) DO UPDATE SET channel = EXCLUDED.channel
+           RETURNING id""",
+        (channel, external_user_id[:128], name[:200], at, is_group, not is_group, status),
+    ).fetchone()["id"]
+
+
+def ingest(channel: str, external_user_id: str, name: str, text: str, external_message_id: str | None, at: datetime,
+           is_group: bool = False, sender_name: str | None = None) -> int:
     """Lưu một tin khách gửi đến. Tin trùng (webhook gửi lại) bị bỏ qua. Trả về id hội thoại."""
     text = text.strip()[:2000]
     if not text:
         raise Invalid("Tin nhắn trống")
     with db.pool().connection() as conn, conn.transaction():
-        conv_id = conn.execute(
-            """INSERT INTO inbox_conversations (channel, external_user_id, customer_name, last_message_at)
-               VALUES (%s, %s, %s, %s)
-               ON CONFLICT (channel, external_user_id) DO UPDATE SET channel = EXCLUDED.channel
-               RETURNING id""",
-            (channel, external_user_id[:128], name[:200], at),
-        ).fetchone()["id"]
+        conv_id = _upsert_conversation(conn, channel, external_user_id, name, at, is_group)
         inserted = conn.execute(
-            """INSERT INTO inbox_messages (conversation_id, direction, body, external_message_id, created_at)
-               VALUES (%s, 'in', %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",
-            (conv_id, text, external_message_id, at),
+            """INSERT INTO inbox_messages (conversation_id, direction, body, external_message_id, created_at, sender_name)
+               VALUES (%s, 'in', %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",
+            (conv_id, text, external_message_id, at, sender_name and sender_name[:200]),
         ).rowcount
         if inserted:
             # Khách nhắn lại thì mở lại hội thoại đã xử lý
@@ -467,3 +489,43 @@ def zalo_webhook(raw: bytes, signature: str | None) -> int:
     at = datetime.fromtimestamp(int(ts) / 1000, store.TZ) if str(ts or "").isdigit() else store.now()
     ingest("zalo", sender, _placeholder_name("zalo", sender), msg["text"], msg.get("msg_id"), at)
     return 1
+
+
+# ---------- Zalo cá nhân (tin từ zalo-bridge) ----------
+
+
+def personal_events(events: list) -> None:
+    """Tin khách mới đi luồng ingest như mọi kênh (chưa đọc, báo, agent soạn nháp).
+    Tin cũ chỉ lưu làm ngữ cảnh; tin công ty gửi thẳng từ điện thoại tính là nhân viên đã trả lời.
+    Hội thoại 1-1 có tin người thật trả lời thì agent học thêm văn phong. Tin trùng (bridge gửi lại) bị bỏ qua."""
+    ch, learn = "zalo_personal", set()
+    for ev in events:
+        key = ("g:" if ev.is_group else "") + ev.thread_id
+        at = datetime.fromtimestamp(ev.ts / 1000, store.TZ)
+        text = ev.text.strip()[:2000]
+        if not ev.history and not ev.is_self:
+            ingest(ch, key, ev.thread_name, text, ev.msg_id, at, ev.is_group, ev.sender_name if ev.is_group else None)
+            continue
+        with db.pool().connection() as conn, conn.transaction():
+            # Hội thoại chỉ có tin cũ thì xếp vào "đã xử lý", không làm ngập hộp thư
+            conv_id = _upsert_conversation(conn, ch, key, ev.thread_name, at, ev.is_group, "done" if ev.history else "open")
+            if not conn.execute(
+                """INSERT INTO inbox_messages (conversation_id, direction, body, external_message_id, created_at, sender_name)
+                   VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",
+                (conv_id, "out" if ev.is_self else "in", text, ev.msg_id, at,
+                 ev.sender_name[:200] if (ev.is_group or ev.is_self) and ev.sender_name else None),
+            ).rowcount:
+                continue
+            conn.execute(
+                """UPDATE inbox_conversations SET last_message_preview = CASE WHEN %s >= last_message_at THEN %s ELSE last_message_preview END,
+                   last_message_at = GREATEST(last_message_at, %s) WHERE id = %s""",
+                (at, text[:200], at, conv_id),
+            )
+            if ev.is_self and not ev.history:
+                _staff_replied(conn, conv_id, None, store.now())
+            if not ev.is_group:  # tin cũ có thể về lệch lô: lượt khách và lượt trả lời ở hai lô khác nhau
+                learn.add(conv_id)
+    if learn:
+        with db.pool().connection() as conn, conn.transaction():
+            for conv_id in learn:
+                style.learn_conversation(conn, conv_id)

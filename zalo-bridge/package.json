@@ -1,0 +1,12 @@
+{
+  "name": "zalo-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "zca-js": "2.4.0"
+  }
+}

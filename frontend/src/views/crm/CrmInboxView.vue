@@ -26,9 +26,10 @@ import { me } from '../../session'
 import { toast } from '../../toast'
 
 const POLL_MS = 10_000
-const CHANNEL: Record<Channel, { label: string; badge: string }> = {
-  zalo: { label: 'Zalo', badge: 'bg-sky-500' },
-  facebook: { label: 'Facebook', badge: 'bg-indigo-600' },
+const CHANNEL: Record<Channel, { label: string; short: string; badge: string }> = {
+  zalo: { label: 'Zalo', short: 'Zalo', badge: 'bg-sky-500' },
+  facebook: { label: 'Facebook', short: 'FB', badge: 'bg-indigo-600' },
+  zalo_personal: { label: 'Zalo cá nhân', short: 'ZCN', badge: 'bg-teal-600' },
 }
 
 const channels = ref<ChannelInfo[]>([])
@@ -281,6 +282,7 @@ watch(
             <button type="button" :class="tab(filter.channel === '')" @click="filter.channel = ''">Tất cả</button>
             <button type="button" :class="tab(filter.channel === 'zalo')" @click="filter.channel = 'zalo'">Zalo</button>
             <button type="button" :class="tab(filter.channel === 'facebook')" @click="filter.channel = 'facebook'">Facebook</button>
+            <button type="button" :class="tab(filter.channel === 'zalo_personal')" @click="filter.channel = 'zalo_personal'">Zalo cá nhân</button>
           </div>
           <div class="flex items-center gap-2">
             <select v-model="filter.status" aria-label="Trạng thái" class="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs">
@@ -306,11 +308,13 @@ watch(
           >
             <div class="relative shrink-0">
               <div class="w-10 h-10 rounded-full bg-slate-200 text-slate-600 font-bold flex items-center justify-center">{{ initial(c.customer_name) }}</div>
-              <span :class="['absolute -bottom-1 -right-1 px-1 rounded text-[9px] font-bold text-white', CHANNEL[c.channel].badge]">{{ c.channel === 'zalo' ? 'Zalo' : 'FB' }}</span>
+              <span :class="['absolute -bottom-1 -right-1 px-1 rounded text-[9px] font-bold text-white', CHANNEL[c.channel].badge]">{{ CHANNEL[c.channel].short }}</span>
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
-                <span :class="['truncate text-sm', c.unread ? 'font-bold text-slate-900' : 'font-semibold text-slate-700']">{{ c.customer_name }}</span>
+                <span :class="['truncate text-sm', c.unread ? 'font-bold text-slate-900' : 'font-semibold text-slate-700']"
+                  ><i v-if="c.is_group" class="fa-solid fa-users text-[11px] text-slate-400 mr-1" title="Nhóm"></i>{{ c.customer_name }}</span
+                >
                 <span class="ml-auto shrink-0 text-[11px] text-slate-400">{{ shortTime(c.last_message_at) }}</span>
               </div>
               <div class="flex items-center gap-2">
@@ -340,7 +344,7 @@ watch(
             </button>
             <div class="min-w-0 flex-1">
               <div class="font-bold text-slate-800 truncate">{{ current.customer_name }}</div>
-              <div class="text-xs text-slate-500">qua {{ CHANNEL[current.channel].label }}</div>
+              <div class="text-xs text-slate-500">{{ current.is_group ? 'Nhóm ' : '' }}qua {{ CHANNEL[current.channel].label }}</div>
             </div>
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <MultiPick
@@ -388,7 +392,8 @@ watch(
                 </div>
                 <div :class="['text-[11px] text-slate-400 mt-1', m.direction === 'out' ? 'text-right' : '']">
                   <span v-if="m.by_agent" class="text-violet-600 font-semibold"><i class="fa-solid fa-robot mr-0.5"></i>Agent · </span>
-                  <span v-else-if="m.sender">{{ m.sender.full_name }} · </span>{{ dateTime(m.created_at) }}
+                  <span v-else-if="m.sender">{{ m.sender.full_name }} · </span>
+                  <span v-else-if="m.sender_name">{{ m.sender_name }}{{ m.direction === 'out' ? ' (từ điện thoại)' : '' }} · </span>{{ dateTime(m.created_at) }}
                 </div>
               </div>
             </div>

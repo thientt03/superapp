@@ -26,7 +26,7 @@ def reset(monkeypatch):
     Clock.t = T0
     monkeypatch.setattr(store, "now", lambda: Clock.t)
     monkeypatch.setenv("AGENT_DEBOUNCE_SECONDS", "15")
-    for k in ("ZALO_OA_ACCESS_TOKEN", "FB_PAGE_ACCESS_TOKEN"):
+    for k in ("ZALO_OA_ACCESS_TOKEN", "FB_PAGE_ACCESS_TOKEN", "ZALO_BRIDGE_URL"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(llm, "configured", lambda: True)
     monkeypatch.setattr(policy, "AUTO_TOPICS", frozenset())  # mặc định trong test: mọi nháp chờ duyệt

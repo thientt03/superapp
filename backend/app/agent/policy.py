@@ -17,6 +17,24 @@ assert AUTO_TOPICS <= set(get_args(Topic)), "AUTO_TOPICS có mã chủ đề kh�
 assert not AUTO_TOPICS & ALWAYS_REVIEW, "Chủ đề luôn cần duyệt không được đưa vào AUTO_TOPICS"
 
 
+# Zalo cá nhân là số thật của công ty, bị khoá thì mất kênh: tự gửi chỉ khi bật ở đây VÀ nháp đã đủ tốt.
+# "Đủ tốt" = trong PERSONAL_WINDOW nháp người đã xử lý gần nhất, có ít nhất PERSONAL_MIN_EXACT được duyệt nguyên văn.
+PERSONAL_AUTO = False
+PERSONAL_WINDOW = 50
+PERSONAL_MIN_EXACT = 0.9
+
+
+def personal_gate(exact: int, reviewed: int, enabled: bool | None = None) -> str:
+    """Lý do chưa cho tự gửi trên Zalo cá nhân; rỗng = được (vẫn phải qua decide)."""
+    if not (PERSONAL_AUTO if enabled is None else enabled):
+        return "Zalo cá nhân chưa bật tự gửi: mọi nháp chờ người duyệt"
+    if reviewed < PERSONAL_WINDOW:
+        return f"Zalo cá nhân: mới có {reviewed}/{PERSONAL_WINDOW} nháp được người xử lý"
+    if exact < PERSONAL_MIN_EXACT * reviewed:
+        return f"Zalo cá nhân: {round(100 * exact / reviewed)}% nháp được duyệt nguyên văn, cần từ {round(100 * PERSONAL_MIN_EXACT)}%"
+    return ""
+
+
 def decide(d: Draft, auto_sent_last_hour: int, max_auto_per_hour: int, auto_topics: frozenset[str] | None = None) -> tuple[Literal["auto", "review"], str]:
     """Trả về (quyết định, lý do phải duyệt). auto_topics chỉ để test; mặc định dùng AUTO_TOPICS."""
     auto_topics = AUTO_TOPICS if auto_topics is None else auto_topics

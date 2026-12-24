@@ -1,0 +1,109 @@
+// Hàm thuần của zalo-bridge: đổi tin zca-js sang sự kiện gửi backend, giãn nhịp gửi, lưu phiên.
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { dirname } from 'node:path'
+
+const LABELS = {
+  'chat.photo': 'Ảnh',
+  'chat.sticker': 'Sticker',
+  'chat.gif': 'GIF',
+  'chat.video.msg': 'Video',
+  'chat.voice': 'Ghi âm',
+  'share.file': 'Tệp',
+  'chat.recommended': 'Liên kết',
+  'chat.link': 'Liên kết',
+  'chat.location.new': 'Vị trí',
+}
+const ID = /^[0-9A-Za-z_-]{1,64}$/
+
+/** Chữ hiển thị của một tin: văn bản giữ nguyên, tệp/ảnh thành nhãn "[Ảnh] tiêu đề". */
+export function textOf(data) {
+  const c = data?.content
+  if (typeof c === 'string') return c.trim()
+  if (!c || typeof c !== 'object') return ''
+  const detail = [c.title, c.description, c.href].find((x) => typeof x === 'string' && x.trim()) ?? ''
+  return `[${LABELS[data.msgType] ?? 'Tin đặc biệt'}]${detail ? ' ' + detail.trim() : ''}`
+}
+
+export const threadKey = (threadId, isGroup) => (isGroup ? 'g:' : 'u:') + threadId
+
+/** Tin zca-js (UserMessage/GroupMessage) → sự kiện cho /api/bridge/zalo-personal/events; null nếu bỏ qua. */
+export function toEvent(m, { history, names, selfName }) {
+  const isGroup = m.type === 1
+  const text = textOf(m.data).slice(0, 2000)
+  const msgId = String(m.data?.msgId ?? '')
+  const ts = Number(m.data?.ts)
+  if (!text || !ID.test(String(m.threadId)) || !ID.test(msgId) || !(ts > 0)) return null
+  const tail = String(m.threadId).slice(-4)
+  const name = names.get(threadKey(m.threadId, isGroup)) || (isGroup ? `Nhóm Zalo …${tail}` : `Khách Zalo …${tail}`)
+  const sender = m.isSelf ? selfName : isGroup ? m.data.dName : null
+  return {
+    thread_id: String(m.threadId),
+    is_group: isGroup,
+    thread_name: name.trim().slice(0, 200) || `Zalo …${tail}`,
+    sender_name: sender ? String(sender).slice(0, 200) : null,
+    is_self: Boolean(m.isSelf),
+    history,
+    text,
+    msg_id: msgId,
+    ts,
+  }
+}
+
+/** Thời gian "đang soạn tin" trước khi gửi, như người gõ thật: theo độ dài, tối đa 4 giây. */
+export const typingMs = (text, rand = Math.random) => Math.min(4000, 1200 + 35 * text.length) + Math.floor(rand() * 600)
+
+/**
+ * Gửi lần lượt từng tin (không gửi song song), cách nhau ít nhất minGapMs, tối đa perHour tin mỗi giờ.
+ * Hàng chờ dài quá maxWaiting thì từ chối luôn để backend không phải chờ quá lâu.
+ */
+export class Pacer {
+  constructor({ minGapMs = 4000, perHour = 60, maxWaiting = 5, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random } = {}) {
+    Object.assign(this, { minGapMs, perHour, maxWaiting, now, sleep, rand })
+    this.tail = Promise.resolve()
+    this.waiting = 0
+    this.last = -Infinity
+    this.sent = []
+  }
+
+  run(fn) {
+    if (this.waiting >= this.maxWaiting) return Promise.reject(new Error('Đang gửi nhiều tin liên tiếp, thử lại sau ít phút'))
+    this.waiting++
+    const job = this.tail.then(async () => {
+      try {
+        const t = this.now()
+        this.sent = this.sent.filter((x) => t - x < 3_600_000)
+        if (this.sent.length >= this.perHour) throw new Error(`Đã gửi ${this.perHour} tin trong 1 giờ qua, tạm dừng để giữ an toàn cho số Zalo`)
+        const gap = this.last + this.minGapMs - t
+        if (gap > 0) await this.sleep(gap + Math.floor(this.rand() * 1000))
+        this.sent.push(this.now())
+        return await fn()
+      } finally {
+        this.last = this.now()
+        this.waiting--
+      }
+    })
+    this.tail = job.catch(() => {})
+    return job
+  }
+}
+
+/** Phiên đăng nhập chỉ nằm trên máy chạy bridge, quyền 600. Ghi qua file tạm để mất điện không làm hỏng file. */
+export async function loadSession(file) {
+  try {
+    const s = JSON.parse(await readFile(file, 'utf8'))
+    return s?.imei && s?.userAgent && Array.isArray(s?.cookie) ? s : null
+  } catch {
+    return null
+  }
+}
+
+export async function saveSession(file, { imei, userAgent, cookie }) {
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+  const tmp = file + '.tmp'
+  await writeFile(tmp, JSON.stringify({ imei, userAgent, cookie, savedAt: new Date().toISOString() }), { mode: 0o600 })
+  await chmod(tmp, 0o600)
+  await rename(tmp, file)
+}
+
+/** So sánh id tin Zalo (chuỗi số lớn hơn Number an toàn). */
+export const olderId = (a, b) => (BigInt(a) < BigInt(b) ? a : b)

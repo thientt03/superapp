@@ -147,6 +147,23 @@ def learn_from_draft(conn, draft: dict, final_text: str) -> None:
         )
 
 
+def learn_conversation(conn, conv_id: int) -> int:
+    """Hội thoại thật trên kênh (lịch sử Zalo cá nhân, tin gửi từ điện thoại): mỗi cặp khách hỏi → người trả lời thành ví dụ.
+    Bỏ tin agent tự gửi để agent không tự học lại chính mình."""
+    rows = conn.execute(
+        """SELECT direction, body FROM (SELECT direction, body, created_at, id FROM inbox_messages
+             WHERE conversation_id = %s AND NOT by_agent ORDER BY created_at DESC, id DESC LIMIT 500) x
+           ORDER BY created_at, id""",
+        (conv_id,),
+    ).fetchall()
+    added = 0
+    for c, r in pairs([[(m["direction"] == "out", m["body"]) for m in rows]]):
+        added += conn.execute(
+            "INSERT INTO style_examples (customer_text, reply, source) VALUES (%s, %s, 'import') ON CONFLICT DO NOTHING", (c, r)
+        ).rowcount
+    return added
+
+
 # shortcut: chấm điểm trùng từ trên 3000 ví dụ mới nhất trong Python; nhiều hơn thì chuyển sang pg_trgm/full-text
 def similar(query: str, k: int = EXAMPLES_K) -> list[dict]:
     with db.pool().connection() as conn:

@@ -9,7 +9,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from app import db, inbox, notifications, store
+from app import db, inbox, notifications, store, zalo_personal
 from app.agent import jobs, llm, policy, style
 
 log = logging.getLogger("agent.worker")
@@ -66,6 +66,10 @@ def handle(job: dict, now: datetime) -> tuple[str, str]:
         # nháp cũ còn treo (vd. worker trước chết giữa chừng) nhường chỗ cho nháp mới
         conn.execute("UPDATE inbox_drafts SET status = 'superseded', decided_at = %s WHERE conversation_id = %s AND status = 'pending'", (now, conv_id))
         decision, why = policy.decide(d, sent_hour, s["max_auto_per_hour"])
+        if decision == "auto" and conv["channel"] == "zalo_personal":
+            q = zalo_personal.quality(conn)
+            if q["auto_blocked"]:
+                decision, why = "review", q["auto_blocked"]
         draft_id = conn.execute(
             """INSERT INTO inbox_drafts (conversation_id, answers_message_id, reply, topic, risk, reason, review_reason,
                  facts_used, status, created_at, expires_at)

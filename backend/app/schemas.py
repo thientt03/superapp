@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints, field_validator, model_validator
 
 
 class User(BaseModel):
@@ -219,7 +219,7 @@ class Token(BaseModel):
     token_type: str = "bearer"
 
 
-Channel = Literal["zalo", "facebook"]
+Channel = Literal["zalo", "facebook", "zalo_personal"]
 InboxStatus = Literal["open", "done"]
 MessageBody = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000, pattern=r"^[^\x00]*$")]
 CustomerName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
@@ -237,6 +237,7 @@ class InboxMessage(BaseModel):
     sender: Employee | None
     created_at: str
     by_agent: bool = False
+    sender_name: str | None = None  # người gửi trong nhóm; tin đi: gửi thẳng từ điện thoại công ty
 
 
 class Conversation(BaseModel):
@@ -251,6 +252,7 @@ class Conversation(BaseModel):
     last_message_preview: str
     has_draft: bool = False
     agent_enabled: bool = True
+    is_group: bool = False
 
 
 class DraftOut(BaseModel):
@@ -600,3 +602,51 @@ class AccountUpdate(BaseModel):
     department_code: str | None = None
     role_ids: list[RoleId] | None = Field(default=None, max_length=20)
     active: StrictBool | None = None
+
+
+# ---------- Zalo cá nhân (zalo-bridge) ----------
+
+ZaloId = Annotated[str, StringConstraints(pattern=r"^[0-9A-Za-z_-]{1,64}$")]
+ZaloText = Annotated[str, StringConstraints(max_length=4000, pattern=r"^[^\x00]*$")]
+
+
+class ZaloEvent(BaseModel):
+    thread_id: ZaloId
+    is_group: bool = False
+    thread_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$")]
+    sender_name: Annotated[str, StringConstraints(max_length=200, pattern=r"^[^\x00]*$")] | None = None
+    is_self: bool = False   # tin do chính số công ty gửi (từ điện thoại hoặc Zalo khác)
+    history: bool = False   # tin cũ kéo về làm ngữ cảnh, không báo, không soạn nháp
+    text: ZaloText
+    msg_id: ZaloId
+    ts: Annotated[int, Field(gt=0, lt=10**14)]  # mili giây
+
+    @field_validator("text")
+    @classmethod
+    def _not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Tin nhắn trống")
+        return v
+
+
+class ZaloEvents(BaseModel):
+    events: Annotated[list[ZaloEvent], Field(max_length=500)]
+
+
+class ZaloQuality(BaseModel):
+    reviewed: int
+    exact: int
+    edited: int
+    rejected: int
+    window: int
+    auto_blocked: str
+
+
+class ZaloPersonalStatus(BaseModel):
+    configured: bool
+    # off: chưa cấu hình | bridge_down | logged_out | qr | connecting | connected | kicked | error
+    state: str
+    account_name: str | None
+    qr: str | None  # ảnh QR dạng data:image/png;base64
+    error: str | None
+    quality: ZaloQuality

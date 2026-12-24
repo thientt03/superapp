@@ -6,6 +6,7 @@ import SettingsAgentView from '../views/settings/SettingsAgentView.vue'
 import { calls, mockFetch, res } from './helpers'
 
 const INFO = { style_guide: '', imported: 0, approved: 2 }
+const ZALO = { configured: false, state: 'off', account_name: null, qr: null, error: null, quality: { reviewed: 0, exact: 0, edited: 0, rejected: 0, window: 50, auto_blocked: 'x' } }
 const RESULT = { conversations: 2, pairs: 3, added: 0, duplicates: 0, samples: [{ customer_text: 'Giá sao em', reply: 'Dạ 650k ạ' }] }
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ describe('SettingsAgentView', () => {
         const b = JSON.parse(String(i.body))
         return res(200, b.dry_run ? RESULT : { ...RESULT, added: 3 })
       }
-      return res(200, INFO)
+      return res(200, u.endsWith('/api/zalo-personal') ? ZALO : INFO)
     })
     const w = mount(SettingsAgentView)
     await flushPromises()
@@ -47,7 +48,7 @@ describe('SettingsAgentView', () => {
     const fn = mockFetch((u, i) => {
       if (u.endsWith('/guide/draft')) return res(200, { style_guide: '- Xưng em' })
       if (u.endsWith('/guide')) return res(200, { ...INFO, style_guide: JSON.parse(String(i.body)).style_guide })
-      return res(200, INFO)
+      return res(200, u.endsWith('/api/zalo-personal') ? ZALO : INFO)
     })
     const w = mount(SettingsAgentView)
     await flushPromises()

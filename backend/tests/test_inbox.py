@@ -19,7 +19,7 @@ def reset(monkeypatch):
     auth._tokens.clear()
     auth._fails.clear()
     monkeypatch.setattr(store, "now", lambda: NOW)
-    for k in ("ZALO_OA_ACCESS_TOKEN", "FB_PAGE_ACCESS_TOKEN", "FB_APP_SECRET", "FB_VERIFY_TOKEN", "ZALO_APP_ID", "ZALO_OA_SECRET"):
+    for k in ("ZALO_OA_ACCESS_TOKEN", "FB_PAGE_ACCESS_TOKEN", "FB_APP_SECRET", "FB_VERIFY_TOKEN", "ZALO_APP_ID", "ZALO_OA_SECRET", "ZALO_BRIDGE_URL"):
         monkeypatch.delenv(k, raising=False)
     r = anon.post("/api/auth/login", json={"username": "demo", "password": "demo123"})
     client.headers["Authorization"] = "Bearer " + r.json()["access_token"]
@@ -42,6 +42,7 @@ def test_channels_mock_until_token(monkeypatch):
     assert client.get("/api/inbox/channels").json() == [
         {"channel": "zalo", "connected": False},
         {"channel": "facebook", "connected": False},
+        {"channel": "zalo_personal", "connected": False},
     ]
     monkeypatch.setenv("ZALO_OA_ACCESS_TOKEN", "t")
     assert client.get("/api/inbox/channels").json()[0]["connected"] is True

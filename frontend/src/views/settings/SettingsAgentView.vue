@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { ApiError, clearStyleExamples, draftStyleGuide, fetchStyle, importStyle, saveStyleGuide, type StyleImportResult, type StyleInfo } from '../../api'
 import PageHeader from '../../components/PageHeader.vue'
+import ZaloPersonalPanel from './ZaloPersonalPanel.vue'
 import { toast } from '../../toast'
 
 const info = ref<StyleInfo | null>(null)
@@ -134,6 +135,8 @@ async function save() {
           </div>
         </div>
       </div>
+
+      <ZaloPersonalPanel />
 
       <div class="grid lg:grid-cols-2 gap-4 items-start">
         <section class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">

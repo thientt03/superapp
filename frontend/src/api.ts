@@ -132,7 +132,7 @@ export interface ApprovalCreate {
   end_date?: string | null
 }
 
-export type Channel = 'zalo' | 'facebook'
+export type Channel = 'zalo' | 'facebook' | 'zalo_personal'
 export type InboxStatus = 'open' | 'done'
 export interface ChannelInfo {
   channel: Channel
@@ -145,6 +145,7 @@ export interface InboxMessage {
   sender: Employee | null
   created_at: string
   by_agent: boolean
+  sender_name?: string | null
 }
 export interface Conversation {
   id: number
@@ -158,6 +159,7 @@ export interface Conversation {
   last_message_preview: string
   has_draft: boolean
   agent_enabled: boolean
+  is_group?: boolean
 }
 export interface AgentDraft {
   id: number
@@ -288,6 +290,17 @@ export const importStyle = (b: { format: 'text' | 'facebook'; content: string; s
 export const saveStyleGuide = (style_guide: string) => request<StyleInfo>('/api/agent/style/guide', json('PUT', { style_guide }))
 export const draftStyleGuide = () => request<{ style_guide: string }>('/api/agent/style/guide/draft', json('POST'))
 export const clearStyleExamples = () => request<StyleInfo>('/api/agent/style/examples', json('DELETE'))
+export interface ZaloPersonalStatus {
+  configured: boolean
+  state: 'off' | 'bridge_down' | 'logged_out' | 'qr' | 'connecting' | 'connected' | 'kicked' | 'error'
+  account_name: string | null
+  qr: string | null
+  error: string | null
+  quality: { reviewed: number; exact: number; edited: number; rejected: number; window: number; auto_blocked: string }
+}
+export const fetchZaloPersonal = () => request<ZaloPersonalStatus>('/api/zalo-personal')
+export const zaloPersonalCommand = (cmd: 'login' | 'logout' | 'sync') =>
+  request<ZaloPersonalStatus>(`/api/zalo-personal/${cmd}`, json('POST'))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 
