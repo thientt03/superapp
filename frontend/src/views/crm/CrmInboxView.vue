@@ -115,7 +115,18 @@ function imageLoaded(e: Event) {
 // Xem ảnh ngay trong trang: đóng bằng nút X, phím Esc hoặc bấm ra ngoài; Ctrl/Cmd-click vẫn mở tab mới
 const viewing = ref<string | null>(null)
 const closeViewer = () => (viewing.value = null)
-const escCloses = (e: KeyboardEvent) => e.key === 'Escape' && closeViewer()
+// Các ảnh trong hội thoại đang mở, theo thứ tự tin nhắn: dùng để chuyển ảnh trước/sau
+const images = computed(() => shown.value.flatMap(({ a }) => (a?.kind === 'image' ? [a.src] : [])))
+const viewIdx = computed(() => (viewing.value ? images.value.indexOf(viewing.value) : -1))
+function step(d: number) {
+  const i = viewIdx.value + d
+  if (i >= 0 && i < images.value.length) viewing.value = images.value[i]
+}
+const escCloses = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') closeViewer()
+  else if (e.key === 'ArrowLeft') step(-1)
+  else if (e.key === 'ArrowRight') step(1)
+}
 watch(viewing, (v) => (v ? window.addEventListener('keydown', escCloses) : window.removeEventListener('keydown', escCloses)))
 const minutesLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000)) : null)
 const thread = ref<HTMLElement | null>(null)
@@ -618,10 +629,17 @@ watch(
 
     <Teleport to="body">
     <div v-if="viewing" data-viewer role="dialog" aria-modal="true" aria-label="Xem ảnh" class="fixed inset-0 z-50 bg-black flex flex-col">
-      <div class="flex-1 min-h-0 flex items-center justify-center" @click.self="closeViewer">
+      <div class="relative flex-1 min-h-0 flex items-center justify-center" @click.self="closeViewer">
         <img :src="viewing" alt="Ảnh trong tin nhắn" referrerpolicy="no-referrer" class="max-w-full max-h-full object-contain" />
+        <button v-if="viewIdx > 0" type="button" title="Ảnh trước (←)" aria-label="Ảnh trước" class="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 ring-1 ring-white/30 text-white text-lg shadow-lg" @click="step(-1)">
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+        <button v-if="viewIdx >= 0 && viewIdx < images.length - 1" type="button" title="Ảnh sau (→)" aria-label="Ảnh sau" class="absolute right-4 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-black/60 hover:bg-black/80 ring-1 ring-white/30 text-white text-lg shadow-lg" @click="step(1)">
+          <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </button>
       </div>
       <div class="h-14 shrink-0 flex items-center justify-end gap-2 px-4 bg-black/90 border-t border-white/10">
+        <span v-if="images.length > 1" data-counter class="mr-auto text-sm text-white/70">{{ viewIdx + 1 }} / {{ images.length }}</span>
         <a :href="viewing" target="_blank" rel="noopener noreferrer" title="Mở ảnh gốc" aria-label="Mở ảnh gốc" class="w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 hover:text-white">
           <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
         </a>
