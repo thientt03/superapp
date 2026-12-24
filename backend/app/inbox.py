@@ -185,8 +185,12 @@ def guard(user_id: str, action: str = "view", conv_id: int | None = None, draft_
                 raise NotFound
 
 
-def list_conversations(user_id: str, channel: str | None, status: str | None, mine: bool) -> list[Conversation]:
+def list_conversations(user_id: str, channel: str | None, status: str | None, mine: bool, limit: int = 200,
+                       before: tuple[datetime, int] | None = None) -> list[Conversation]:
     where, args = [], []
+    if before:
+        where.append("(c.last_message_at, c.id) < (%s, %s)")
+        args += list(before)
     if channel:
         where.append("c.channel = %s")
         args.append(channel)
@@ -202,8 +206,8 @@ def list_conversations(user_id: str, channel: str | None, status: str | None, mi
         cond, extra = _visible(conn, p)
         where.append(cond)
         args += extra
-        sql = SELECT + " WHERE " + " AND ".join(where) + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT 200"
-        return [Conversation(**_conv(r)) for r in conn.execute(sql, args).fetchall()]
+        sql = SELECT + " WHERE " + " AND ".join(where) + " ORDER BY c.last_message_at DESC, c.id DESC LIMIT %s"
+        return [Conversation(**_conv(r)) for r in conn.execute(sql, [*args, limit]).fetchall()]
 
 
 def _detail(conn, conv_id: int) -> ConversationDetail:

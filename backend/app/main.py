@@ -1,7 +1,7 @@
 import json
 import os
 
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -486,9 +486,15 @@ def inbox_conversations(
     channel: Channel | None = None,
     status: InboxStatus | None = None,
     mine: bool = False,
+    limit: int = Query(50, ge=1, le=200),
+    before_at: datetime | None = None,
+    before_id: int | None = None,
     user_id: str = Depends(current_user),
 ):
-    return inbox.list_conversations(user_id, channel, status, mine)
+    """Phân trang theo mốc: trang sau truyền last_message_at và id của hội thoại cuối trang trước."""
+    if (before_at is None) != (before_id is None):
+        raise HTTPException(422, "Cần cả before_at và before_id")
+    return inbox.list_conversations(user_id, channel, status, mine, limit, (before_at, before_id) if before_at else None)
 
 
 @app.get("/api/inbox/conversations/{conv_id}", response_model=ConversationDetail)

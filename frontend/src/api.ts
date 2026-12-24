@@ -250,7 +250,7 @@ export const rejectApproval = (id: number, comment: string) =>
 export const cancelApproval = (id: number) => request<ApprovalRequest>(`/api/approvals/${id}/cancel`, json('POST'))
 
 export const fetchInboxChannels = () => request<ChannelInfo[]>('/api/inbox/channels')
-export const listConversations = (p: { channel?: Channel; status?: InboxStatus; mine?: 'true' }) =>
+export const listConversations = (p: { channel?: Channel; status?: InboxStatus; mine?: 'true'; limit?: number; before_at?: string; before_id?: number }) =>
   request<Conversation[]>(`/api/inbox/conversations${qs(p)}`)
 export const getConversation = (id: number) => request<ConversationDetail>(`/api/inbox/conversations/${id}`)
 export const replyConversation = (id: number, body: string) =>

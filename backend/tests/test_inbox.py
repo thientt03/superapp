@@ -198,3 +198,20 @@ def test_webhook_too_large(monkeypatch):
     monkeypatch.setenv("FB_APP_SECRET", "s")
     raw = b"x" * (256 * 1024 + 1)
     assert anon.post("/api/webhooks/facebook", content=raw, headers={"X-Hub-Signature-256": fb_sign(raw)}).status_code == 413
+
+
+def test_conversation_list_pages_by_cursor_without_gaps():
+    for i in range(5):
+        simulate(name=f"Khách trang {i}", body=f"Tin {i}")
+    seen, page, before = [], None, {}
+    while page is None or len(page) == 2:
+        r = client.get("/api/inbox/conversations", params={"limit": 2, **before})
+        assert r.status_code == 200
+        page = r.json()
+        seen += page
+        if page:
+            before = {"before_at": page[-1]["last_message_at"], "before_id": page[-1]["id"]}
+    all_ids = [c["id"] for c in client.get("/api/inbox/conversations", params={"limit": 200}).json()]
+    assert [c["id"] for c in seen] == all_ids  # đủ, đúng thứ tự, không trùng
+    assert client.get("/api/inbox/conversations", params={"before_id": 1}).status_code == 422
+    assert client.get("/api/inbox/conversations", params={"limit": 0}).status_code == 422

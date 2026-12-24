@@ -26,6 +26,7 @@ import { me } from '../../session'
 import { toast } from '../../toast'
 
 const POLL_MS = 10_000
+const PAGE = 50
 const CHANNEL: Record<Channel, { label: string; short: string; badge: string }> = {
   zalo: { label: 'Zalo', short: 'Zalo', badge: 'bg-sky-500' },
   facebook: { label: 'Facebook', short: 'FB', badge: 'bg-indigo-600' },
@@ -42,6 +43,8 @@ const employeeOpts = computed(() =>
 )
 const items = ref<Conversation[]>([])
 const loading = ref(true)
+const hasMore = ref(false)
+const loadingMore = ref(false)
 const filter = reactive<{ channel: Channel | ''; status: InboxStatus | ''; mine: boolean }>({ channel: '', status: 'open', mine: false })
 
 const current = ref<ConversationDetail | null>(null)
@@ -75,17 +78,60 @@ watch(draft, async () => {
 
 const mockChannels = computed(() => channels.value.filter((c) => !c.connected))
 
+const query = () => ({
+  channel: filter.channel || undefined,
+  status: filter.status || undefined,
+  mine: filter.mine ? ('true' as const) : undefined,
+  limit: PAGE,
+})
+const older = (a: Conversation, b: Conversation) => {
+  const d = new Date(a.last_message_at).getTime() - new Date(b.last_message_at).getTime()
+  return d < 0 || (d === 0 && a.id < b.id)
+}
+
+// Đổi bộ lọc: tải lại từ trang đầu
 async function loadList() {
   try {
-    items.value = await listConversations({
-      channel: filter.channel || undefined,
-      status: filter.status || undefined,
-      mine: filter.mine ? 'true' : undefined,
-    })
+    items.value = await listConversations(query())
+    hasMore.value = items.value.length === PAGE
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
     loading.value = false
+  }
+}
+
+// Trang sau: lấy các hội thoại cũ hơn hội thoại cuối đang hiện
+async function loadMore() {
+  const last = items.value.at(-1)
+  if (!last || loadingMore.value) return
+  loadingMore.value = true
+  try {
+    const page = await listConversations({ ...query(), before_at: last.last_message_at, before_id: last.id })
+    const ids = new Set(items.value.map((c) => c.id))
+    items.value.push(...page.filter((c) => !ids.has(c.id)))
+    hasMore.value = page.length === PAGE
+  } catch (e) {
+    toast((e as Error).message, 'error')
+  } finally {
+    loadingMore.value = false
+  }
+}
+
+// Làm mới định kỳ chỉ tải trang đầu rồi gộp: giữ các trang đã "Xem thêm", hội thoại có tin mới nhảy lên đầu
+async function refreshTop() {
+  try {
+    const page = await listConversations(query())
+    if (page.length < PAGE) {
+      items.value = page
+      hasMore.value = false
+      return
+    }
+    const ids = new Set(page.map((c) => c.id))
+    const last = page[page.length - 1]
+    items.value = [...page, ...items.value.filter((c) => !ids.has(c.id) && older(c, last))]
+  } catch (e) {
+    toast((e as Error).message, 'error')
   }
 }
 
@@ -108,7 +154,7 @@ async function open(id: number) {
 
 // Làm mới định kỳ: tin mới từ webhook hiện lên mà không cần tải lại trang
 async function poll() {
-  await loadList()
+  await refreshTop()
   if (!current.value) return
   const row = items.value.find((c) => c.id === current.value!.id)
   if (row && (row.last_message_at !== current.value.last_message_at || row.has_draft !== !!current.value.draft)) await open(row.id)
@@ -328,6 +374,11 @@ watch(
               </div>
             </div>
           </button>
+          <div v-if="!loading && hasMore" class="p-3 text-center">
+            <button type="button" :disabled="loadingMore" class="h-9 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-semibold" @click="loadMore">
+              <i :class="['fa-solid mr-1', loadingMore ? 'fa-spinner fa-spin' : 'fa-angles-down']"></i>Xem thêm hội thoại
+            </button>
+          </div>
         </div>
       </section>
 
