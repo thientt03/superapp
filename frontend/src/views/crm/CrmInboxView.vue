@@ -617,19 +617,18 @@ watch(
     </FormModal>
 
     <Teleport to="body">
-    <div v-if="viewing" data-viewer class="fixed inset-0 z-50 bg-slate-900/85 flex items-center justify-center p-4" @click.self="closeViewer">
-      <div role="dialog" aria-modal="true" aria-label="Xem ảnh" class="relative max-w-full max-h-full">
-        <img :src="viewing" alt="Ảnh trong tin nhắn" referrerpolicy="no-referrer" class="max-w-[92vw] max-h-[85vh] rounded-lg object-contain" />
-        <div class="mt-3 flex justify-center gap-2 text-sm">
-          <a :href="viewing" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white">
-            <i class="fa-solid fa-arrow-up-right-from-square mr-1.5" aria-hidden="true"></i>Mở ảnh gốc
-          </a>
-          <button type="button" class="px-3 py-1.5 rounded-lg bg-white text-slate-800 font-semibold" @click="closeViewer">Đóng</button>
-        </div>
+    <div v-if="viewing" data-viewer role="dialog" aria-modal="true" aria-label="Xem ảnh" class="fixed inset-0 z-50 bg-black flex flex-col">
+      <div class="flex-1 min-h-0 flex items-center justify-center" @click.self="closeViewer">
+        <img :src="viewing" alt="Ảnh trong tin nhắn" referrerpolicy="no-referrer" class="max-w-full max-h-full object-contain" />
       </div>
-      <button type="button" aria-label="Đóng ảnh" class="absolute top-3 right-3 w-10 h-10 rounded-full bg-white/15 hover:bg-white/30 text-white text-lg" @click="closeViewer">
-        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-      </button>
+      <div class="h-14 shrink-0 flex items-center justify-end gap-2 px-4 bg-black/90 border-t border-white/10">
+        <a :href="viewing" target="_blank" rel="noopener noreferrer" title="Mở ảnh gốc" aria-label="Mở ảnh gốc" class="w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 hover:text-white">
+          <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+        </a>
+        <button type="button" title="Đóng (Esc)" aria-label="Đóng ảnh" class="w-10 h-10 rounded-full flex items-center justify-center text-white text-xl hover:bg-white/15" @click="closeViewer">
+          <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+        </button>
+      </div>
     </div>
     </Teleport>
   </div>
