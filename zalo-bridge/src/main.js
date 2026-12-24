@@ -208,7 +208,9 @@ async function syncFromPhone(days) {
         push(ev)
         n++
       }
-    st.sync = { status: 'done', days, conversations: res.conversations.length, messages: n, error: res.errors.length ? `${res.errors.length} hội thoại điện thoại không gửi được` : null }
+    const unknown = res.conversations.filter((c) => !c.threadId).length
+    const notes = [res.errors.length && `${res.errors.length} hội thoại điện thoại không gửi được`, unknown && `${unknown} hội thoại Zalo không trả được mã người/nhóm nên bỏ qua`]
+    st.sync = { status: 'done', days, conversations: res.conversations.length - unknown, messages: n, error: notes.filter(Boolean).join('; ') || null }
     log('đồng bộ từ điện thoại xong:', res.conversations.length, 'hội thoại,', n, 'tin')
   } catch (e) {
     st.sync = { ...st.sync, status: 'error', error: 'Đồng bộ không thành công: ' + e.message }

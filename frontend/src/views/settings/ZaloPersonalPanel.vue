@@ -118,7 +118,7 @@ async function cmd(c: 'login' | 'logout' | 'sync') {
 
     <p v-if="s.sync" data-sync :class="['text-xs rounded-xl p-3 break-words', s.sync.status === 'error' ? 'bg-rose-50 text-rose-700' : s.sync.status === 'done' ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800']">
       <template v-if="s.sync.status === 'done'">
-        <i class="fa-solid fa-circle-check mr-1"></i>Đã đồng bộ {{ s.sync.days }} ngày: {{ s.sync.conversations }} hội thoại, {{ s.sync.messages }} tin. Tin cũ nằm trong Hộp thư ở mục "Đã xử lý".
+        <i class="fa-solid fa-circle-check mr-1"></i>Đã đồng bộ {{ s.sync.days }} ngày: {{ s.sync.conversations }} hội thoại, {{ s.sync.messages }} tin. Hội thoại hiện trong Hộp thư, tab Zalo cá nhân. Thiếu hội thoại cũ hơn thì chọn khoảng thời gian dài hơn rồi đồng bộ lại (tin đã có không bị nhân đôi).
         <span v-if="s.sync.error" class="block mt-1 text-amber-700">{{ s.sync.error }}</span>
       </template>
       <template v-else-if="s.sync.status === 'error'"><i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ s.sync.error }}</template>

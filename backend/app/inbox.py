@@ -496,7 +496,7 @@ def zalo_webhook(raw: bytes, signature: str | None) -> int:
 
 def personal_events(events: list) -> None:
     """Tin khách mới đi luồng ingest như mọi kênh (chưa đọc, báo, agent soạn nháp).
-    Tin cũ chỉ lưu làm ngữ cảnh; tin công ty gửi thẳng từ điện thoại tính là nhân viên đã trả lời.
+    Tin cũ chỉ lưu làm ngữ cảnh (không chưa đọc, không báo, không nháp); tin công ty gửi thẳng từ điện thoại tính là nhân viên đã trả lời.
     Hội thoại 1-1 có tin người thật trả lời thì agent học thêm văn phong. Tin trùng (bridge gửi lại) bị bỏ qua."""
     ch, learn = "zalo_personal", set()
     for ev in events:
@@ -507,8 +507,8 @@ def personal_events(events: list) -> None:
             ingest(ch, key, ev.thread_name, text, ev.msg_id, at, ev.is_group, ev.sender_name if ev.is_group else None)
             continue
         with db.pool().connection() as conn, conn.transaction():
-            # Hội thoại chỉ có tin cũ thì xếp vào "đã xử lý", không làm ngập hộp thư
-            conv_id = _upsert_conversation(conn, ch, key, ev.thread_name, at, ev.is_group, "done" if ev.history else "open")
+            # Hội thoại đồng bộ về để "Đang mở" như danh sách chat trên Zalo; tin cũ không soạn nháp, không đếm chưa đọc
+            conv_id = _upsert_conversation(conn, ch, key, ev.thread_name, at, ev.is_group)
             if not conn.execute(
                 """INSERT INTO inbox_messages (conversation_id, direction, body, external_message_id, created_at, sender_name)
                    VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (conversation_id, external_message_id) DO NOTHING""",

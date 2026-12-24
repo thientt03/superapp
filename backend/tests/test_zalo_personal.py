@@ -86,7 +86,7 @@ def test_history_is_context_only_and_teaches_style():
         ev(t, "Dạ 650k/m2 anh nhé, em gửi mẫu anh xem ạ", ts=TS - 2000, history=True, is_self=True, sender_name="NgayDem"),
     ).status_code == 200
     c, d = conv(t)
-    assert c["unread"] == 0 and d["status"] == "done"
+    assert c["unread"] == 0 and d["status"] == "open" and not d["has_draft"]
     assert [x["direction"] for x in d["messages"]] == ["in", "out"]
     assert d["last_message_preview"].startswith("Dạ 650k")
     with db.pool().connection() as conn:
