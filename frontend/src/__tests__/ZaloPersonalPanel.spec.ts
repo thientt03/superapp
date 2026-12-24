@@ -35,9 +35,27 @@ describe('ZaloPersonalPanel', () => {
     await flushPromises()
     expect(w.find('[data-state]').text()).toContain('Đã kết nối: NgayDem Glass')
     const labels = w.findAll('button').map((b) => b.text())
-    expect(labels).toContain('Kéo lại tin cũ')
+    expect(labels).toContain('Đồng bộ tin cũ từ điện thoại')
     expect(labels).toContain('Ngắt kết nối')
     expect(labels).not.toContain('Kết nối')
     expect(w.find('[data-quality]').text()).toContain('Đủ điều kiện tự gửi')
+  })
+})
+
+describe('ZaloPersonalPanel đồng bộ', () => {
+  it('gửi số ngày đã chọn và hiện hướng dẫn xác nhận trên điện thoại', async () => {
+    const fn = mockFetch((_u, i) =>
+      i.method === 'POST'
+        ? res(200, { ...base, state: 'connected', sync: { status: 'waiting_confirm', days: 90, conversations: 0, messages: 0, error: null } })
+        : res(200, { ...base, state: 'connected', sync: null }),
+    )
+    const w = mount(ZaloPersonalPanel)
+    await flushPromises()
+    await w.find('#zp-days').setValue('90')
+    await w.findAll('button').find((b) => b.text().includes('Đồng bộ tin cũ'))!.trigger('click')
+    await flushPromises()
+    expect(calls(fn, 'POST', '/api/zalo-personal/sync?days=90')).toHaveLength(1)
+    expect(w.find('[data-sync]').text()).toContain('bấm đồng ý đồng bộ')
+    w.unmount()
   })
 })

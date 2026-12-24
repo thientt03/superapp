@@ -82,18 +82,19 @@ def quality(conn) -> dict:
 
 
 def status(conn) -> dict:
-    out = {"configured": configured(), "state": "off", "account_name": None, "qr": None, "error": None,
+    out = {"configured": configured(), "state": "off", "account_name": None, "qr": None, "error": None, "sync": None,
            "quality": quality(conn)}
     if not configured():
         return out
     try:
         res = _call("GET", "/status", timeout=5)
-        out.update({k: res.get(k) for k in ("state", "account_name", "qr", "error")})
+        out.update({k: res.get(k) for k in ("state", "account_name", "qr", "error", "sync")})
     except BridgeError as e:
         out.update(state="bridge_down", error=str(e))
     return out
 
 
-def command(name: str) -> None:
-    """login (lấy QR mới), logout (xoá phiên trên bridge), sync (kéo lại tin cũ)."""
-    _call("POST", {"login": "/login", "logout": "/logout", "sync": "/sync-history"}[name])
+def command(name: str, days: int = 30) -> None:
+    """login (lấy QR mới), logout (xoá phiên trên bridge), sync (đồng bộ tin cũ `days` ngày từ điện thoại)."""
+    path = {"login": "/login", "logout": "/logout", "sync": "/sync-history"}[name]
+    _call("POST", path, {"days": days} if name == "sync" else None)

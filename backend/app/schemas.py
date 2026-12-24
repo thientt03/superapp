@@ -642,6 +642,15 @@ class ZaloQuality(BaseModel):
     auto_blocked: str
 
 
+class ZaloSync(BaseModel):
+    # requesting | waiting_confirm (chờ bấm đồng ý trên điện thoại) | running | done | error
+    status: str
+    days: int
+    conversations: int = 0
+    messages: int = 0
+    error: str | None = None
+
+
 class ZaloPersonalStatus(BaseModel):
     configured: bool
     # off: chưa cấu hình | bridge_down | logged_out | qr | connecting | connected | kicked | error
@@ -649,4 +658,5 @@ class ZaloPersonalStatus(BaseModel):
     account_name: str | None
     qr: str | None  # ảnh QR dạng data:image/png;base64
     error: str | None
+    sync: ZaloSync | None = None
     quality: ZaloQuality

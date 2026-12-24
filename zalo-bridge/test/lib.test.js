@@ -60,3 +60,26 @@ test('lưu và đọc lại đúng phiên, file chỉ chủ đọc được', as
 test('olderId so sánh id lớn', () => {
   assert.equal(olderId('9007199254740993', '9007199254740995'), '9007199254740993')
 })
+
+test('syncedToEvents: tin đồng bộ từ điện thoại thành tin cũ, nhận ra tin của số công ty', async () => {
+  const { syncedToEvents } = await import('../src/lib.js')
+  const names = new Map([['g:55', 'Nhóm A'], ['s:7', 'Chú Tư']])
+  const conv = {
+    threadId: '55',
+    type: 1,
+    messages: [
+      { msgId: '100', cliMsgId: '1', uidFrom: '7', ts: 1000, content: 'Mai giao nhé' },
+      { msgId: '0', cliMsgId: '2', uidFrom: 'me', ts: 2000, content: '{"title":"bao-gia.pdf","href":"https://f"}' },
+    ],
+  }
+  const [a, b] = syncedToEvents(conv, { ownId: 'me', names, selfName: 'NgayDem' })
+  assert.deepEqual([a.thread_name, a.sender_name, a.is_self, a.history, a.text], ['Nhóm A', 'Chú Tư', false, true, 'Mai giao nhé'])
+  assert.deepEqual([b.msg_id, b.is_self, b.sender_name, b.text], ['c2', true, 'NgayDem', '[Tin đặc biệt] bao-gia.pdf'])
+  assert.deepEqual(syncedToEvents({ threadId: null, type: 0, messages: [conv.messages[0]] }, { ownId: 'me', names, selfName: '' }), [])
+})
+
+test('deviceNameOf khớp userAgent', async () => {
+  const { deviceNameOf } = await import('../src/lib.js')
+  assert.equal(deviceNameOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0'), 'Firefox - Windows')
+  assert.equal(deviceNameOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36'), 'Chrome - Mac OS')
+})

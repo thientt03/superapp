@@ -33,7 +33,11 @@ Sau đó vào **Cấu hình → Agent CSKH → Zalo cá nhân**, bấm **Kết n
 | `ZALO_SESSION_FILE` | `~/.superapp/zalo/session.json` | Phiên đăng nhập (cookie, imei, userAgent), quyền 600. Ai có file này là đăng nhập được số Zalo. |
 | `ZALO_USER_AGENT` | user agent mặc định của zca-js | Chỉ dùng lúc quét QR. Sau đó luôn dùng đúng giá trị đã lưu. |
 | `ZALO_MIN_GAP_MS` / `ZALO_MAX_PER_HOUR` | `4000` / `60` | Khoảng cách tối thiểu giữa 2 tin gửi, và số tin tối đa mỗi giờ. |
-| `ZALO_HISTORY_PAGES` | `20` | Số trang tin cũ kéo về sau khi đăng nhập (mỗi loại 1-1 / nhóm). |
+| `ZALO_HISTORY_PAGES` | `20` | Số trang tin còn chờ trên máy chủ lấy về sau khi đăng nhập. |
+
+## Tin cũ
+
+Zalo không lưu tin chat 1-1 cá nhân trên máy chủ, chỉ điện thoại có. Muốn lấy, bấm **Đồng bộ tin cũ từ điện thoại** (chọn 7 ngày đến 1 năm), rồi **bấm đồng ý trên Zalo điện thoại**. Điện thoại cần đang mở mạng. Đây là đúng tính năng "Đồng bộ tin nhắn" của Zalo Web: tên thiết bị hiện trên điện thoại khớp với userAgent đã đăng nhập.
 
 ## Quy tắc fingerprint
 

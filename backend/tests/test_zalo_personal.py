@@ -181,3 +181,18 @@ def test_status_needs_agent_settings_permission():
     h = {"Authorization": "Bearer " + r.json()["access_token"]}
     assert anon.get("/api/zalo-personal", headers=h).status_code == 403
     assert anon.post("/api/zalo-personal/logout", headers=h).status_code == 403
+
+
+def test_sync_from_phone_passes_days_and_shows_progress(monkeypatch):
+    calls = []
+
+    def bridge(m, p, payload=None, timeout=15):
+        calls.append((m, p, payload))
+        return {"state": "connected", "account_name": "NgayDem", "qr": None, "error": None,
+                "sync": {"status": "waiting_confirm", "days": 90, "conversations": 0, "messages": 0, "error": None}}
+    monkeypatch.setattr(zalo_personal, "_call", bridge)
+    r = client.post("/api/zalo-personal/sync?days=90")
+    assert r.status_code == 200 and r.json()["sync"]["status"] == "waiting_confirm"
+    assert calls[0] == ("POST", "/sync-history", {"days": 90})
+    assert client.post("/api/zalo-personal/sync?days=0").status_code == 422
+    assert client.post("/api/zalo-personal/sync?days=400").status_code == 422

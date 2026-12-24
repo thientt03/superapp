@@ -22,6 +22,13 @@ const STATE: Record<ZaloPersonalStatus['state'], { text: string; cls: string; ic
 const st = computed(() => (s.value ? STATE[s.value.state] ?? STATE.error : null))
 const pct = computed(() => (s.value?.quality.reviewed ? Math.round((100 * s.value.quality.exact) / s.value.quality.reviewed) : 0))
 const editable = can('/settings/agent', 'edit')
+const days = ref(30)
+const syncing = computed(() => ['requesting', 'waiting_confirm', 'running'].includes(s.value?.sync?.status ?? ''))
+const SYNC: Record<string, string> = {
+  requesting: 'Đang gửi yêu cầu tới điện thoại…',
+  waiting_confirm: 'Mở Zalo trên điện thoại của số công ty và bấm đồng ý đồng bộ tin nhắn.',
+  running: 'Điện thoại đang gửi tin cũ…',
+}
 
 async function load() {
   clearTimeout(timer)
@@ -32,7 +39,7 @@ async function load() {
     return
   }
   // Đang chờ quét QR / đang nối thì hỏi lại thường xuyên để thấy mã mới và trạng thái
-  if (s.value.state === 'qr' || s.value.state === 'connecting') timer = setTimeout(load, 2500)
+  if (s.value.state === 'qr' || s.value.state === 'connecting' || syncing.value) timer = setTimeout(load, 2500)
 }
 onMounted(load)
 onBeforeUnmount(() => clearTimeout(timer))
@@ -41,9 +48,8 @@ async function cmd(c: 'login' | 'logout' | 'sync') {
   if (c === 'logout' && !confirm('Ngắt kết nối số Zalo công ty khỏi ERP? Lần sau phải quét QR lại.')) return
   busy.value = c
   try {
-    s.value = await zaloPersonalCommand(c)
-    if (c === 'sync') toast('Đang kéo tin cũ, tin sẽ hiện dần trong Hộp thư')
-    if (c === 'login') timer = setTimeout(load, 1500)
+    s.value = await zaloPersonalCommand(c, c === 'sync' ? days.value : undefined)
+    if (c !== 'logout') timer = setTimeout(load, 1500)
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
@@ -89,9 +95,19 @@ async function cmd(c: 'login' | 'logout' | 'sync') {
       >
         <i :class="['fa-solid mr-1', busy === 'login' ? 'fa-spinner fa-spin' : 'fa-qrcode']"></i>{{ s.state === 'qr' ? 'Lấy mã QR mới' : 'Kết nối' }}
       </button>
-      <button v-if="s.state === 'connected'" type="button" :disabled="!!busy" class="h-10 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-semibold" @click="cmd('sync')">
-        <i :class="['fa-solid mr-1', busy === 'sync' ? 'fa-spinner fa-spin' : 'fa-clock-rotate-left']"></i>Kéo lại tin cũ
-      </button>
+      <template v-if="s.state === 'connected'">
+        <label for="zp-days" class="sr-only">Số ngày tin cũ</label>
+        <select id="zp-days" v-model.number="days" :disabled="syncing" class="h-10 rounded-lg border border-slate-200 px-2 text-sm">
+          <option :value="7">7 ngày</option>
+          <option :value="30">30 ngày</option>
+          <option :value="90">90 ngày</option>
+          <option :value="180">180 ngày</option>
+          <option :value="365">1 năm</option>
+        </select>
+        <button type="button" :disabled="!!busy || syncing" class="h-10 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-sm font-semibold" @click="cmd('sync')">
+          <i :class="['fa-solid mr-1', busy === 'sync' || syncing ? 'fa-spinner fa-spin' : 'fa-mobile-screen']"></i>Đồng bộ tin cũ từ điện thoại
+        </button>
+      </template>
       <button type="button" :disabled="!!busy" class="h-10 px-3 rounded-lg text-slate-500 hover:bg-slate-100 text-sm" title="Làm mới trạng thái" aria-label="Làm mới trạng thái" @click="load">
         <i class="fa-solid fa-rotate"></i>
       </button>
@@ -99,6 +115,21 @@ async function cmd(c: 'login' | 'logout' | 'sync') {
         <i class="fa-solid fa-link-slash mr-1"></i>Ngắt kết nối
       </button>
     </div>
+
+    <p v-if="s.sync" data-sync :class="['text-xs rounded-xl p-3 break-words', s.sync.status === 'error' ? 'bg-rose-50 text-rose-700' : s.sync.status === 'done' ? 'bg-emerald-50 text-emerald-800' : 'bg-sky-50 text-sky-800']">
+      <template v-if="s.sync.status === 'done'">
+        <i class="fa-solid fa-circle-check mr-1"></i>Đã đồng bộ {{ s.sync.days }} ngày: {{ s.sync.conversations }} hội thoại, {{ s.sync.messages }} tin. Tin cũ nằm trong Hộp thư ở mục "Đã xử lý".
+        <span v-if="s.sync.error" class="block mt-1 text-amber-700">{{ s.sync.error }}</span>
+      </template>
+      <template v-else-if="s.sync.status === 'error'"><i class="fa-solid fa-triangle-exclamation mr-1"></i>{{ s.sync.error }}</template>
+      <template v-else>
+        <i class="fa-solid fa-spinner fa-spin mr-1"></i>{{ SYNC[s.sync.status] }}
+        <span v-if="s.sync.messages">Đã nhận {{ s.sync.messages }} tin.</span>
+      </template>
+    </p>
+    <p v-else-if="s.state === 'connected'" class="text-xs text-slate-500">
+      Tin chat 1-1 của Zalo cá nhân chỉ lưu trên điện thoại. Bấm <b>Đồng bộ tin cũ từ điện thoại</b> rồi đồng ý trên điện thoại (điện thoại cần mở mạng) để kéo về.
+    </p>
 
     <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-sm space-y-1" data-quality>
       <p class="font-semibold text-slate-700">Đánh giá nháp agent trên kênh này ({{ s.quality.reviewed }}/{{ s.quality.window }} nháp gần nhất đã xử lý)</p>

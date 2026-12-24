@@ -107,3 +107,37 @@ export async function saveSession(file, { imei, userAgent, cookie }) {
 
 /** So sánh id tin Zalo (chuỗi số lớn hơn Number an toàn). */
 export const olderId = (a, b) => (BigInt(a) < BigInt(b) ? a : b)
+
+const parseContent = (s) => {
+  try {
+    const v = JSON.parse(s)
+    return v && typeof v === 'object' ? v : s
+  } catch {
+    return s
+  }
+}
+
+/** Hội thoại đồng bộ từ điện thoại (api.syncMessages) → sự kiện tin cũ. Tên người gửi tra trong names với khoá "s:<uid>". */
+export function syncedToEvents(conv, { ownId, names, selfName }) {
+  if (!conv.threadId) return []
+  return conv.messages
+    .map((m) =>
+      toEvent(
+        {
+          type: conv.type,
+          threadId: conv.threadId,
+          isSelf: m.uidFrom === ownId,
+          data: { msgId: m.msgId !== '0' ? m.msgId : 'c' + m.cliMsgId, ts: m.ts, content: parseContent(m.content), msgType: '', dName: names.get('s:' + m.uidFrom) },
+        },
+        { history: true, names, selfName },
+      ),
+    )
+    .filter(Boolean)
+}
+
+/** Tên thiết bị hiện trên điện thoại khi xin đồng bộ: khớp với userAgent đã đăng nhập, như Zalo Web thật. */
+export function deviceNameOf(ua = '') {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Chrome'
+  const os = /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac OS' : /Linux/.test(ua) ? 'Linux' : 'Windows'
+  return `${browser} - ${os}`
+}

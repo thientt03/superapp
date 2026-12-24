@@ -575,9 +575,9 @@ def zalo_personal_status():
 
 
 @app.post("/api/zalo-personal/{cmd}", response_model=ZaloPersonalStatus, dependencies=[Depends(need("/settings/agent", "edit"))])
-def zalo_personal_command(cmd: Literal["login", "logout", "sync"]):
+def zalo_personal_command(cmd: Literal["login", "logout", "sync"], days: int = Query(30, ge=1, le=365)):
     try:
-        zalo_personal.command(cmd)
+        zalo_personal.command(cmd, days)
     except zalo_personal.BridgeError as e:
         raise HTTPException(502, str(e))
     return zalo_personal_status()

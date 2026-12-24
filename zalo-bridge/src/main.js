@@ -10,8 +10,8 @@ import http from 'node:http'
 import { unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { LoginQRCallbackEventType as QR, ThreadType, Zalo } from 'zca-js'
-import { Pacer, loadSession, olderId, saveSession, threadKey, toEvent, typingMs } from './lib.js'
+import { LoginQRCallbackEventType as QR, SyncDeviceStatus, ThreadType, Zalo } from 'zca-js'
+import { Pacer, deviceNameOf, loadSession, olderId, saveSession, syncedToEvents, threadKey, toEvent, typingMs } from './lib.js'
 
 const env = process.env
 const cfg = {
@@ -28,7 +28,8 @@ if (cfg.secret.length < 16) {
 }
 
 const OPTS = { selfListen: true, checkUpdate: false, logging: false }
-const st = { state: 'logged_out', account_name: null, qr: null, error: null }
+// sync: lần đồng bộ tin cũ từ điện thoại gần nhất
+const st = { state: 'logged_out', account_name: null, qr: null, error: null, sync: null }
 const names = new Map()
 const sentIds = new Set()
 const pacer = new Pacer({ minGapMs: Number(env.ZALO_MIN_GAP_MS || 4000), perHour: Number(env.ZALO_MAX_PER_HOUR || 60) })
@@ -131,6 +132,36 @@ async function afterLogin() {
 
 // ---------- Tin đến ----------
 
+/** Tra tên người dùng (khoá "u:" và "s:") và tên nhóm ("g:") còn thiếu, theo lô 50, nghỉ giữa các lô. */
+async function lookupNames(users, groups) {
+  users = [...users].filter((id) => !names.has('s:' + id))
+  groups = [...groups].filter((id) => !names.has(threadKey(id, true)))
+  for (let i = 0; i < users.length && api; i += 50) {
+    const ids = users.slice(i, i + 50)
+    try {
+      const r = await api.getUserInfo(ids)
+      for (const id of ids) {
+        const p = r.changed_profiles?.[id] ?? r.changed_profiles?.[id + '_0']
+        const n = p?.displayName || p?.zaloName
+        if (n) names.set(threadKey(id, false), n).set('s:' + id, n)
+      }
+    } catch (e) {
+      log('không lấy được tên khách:', e.message)
+    }
+    if (i + 50 < users.length) await sleep(1000)
+  }
+  for (let i = 0; i < groups.length && api; i += 50) {
+    const ids = groups.slice(i, i + 50)
+    try {
+      const r = await api.getGroupInfo(ids)
+      for (const id of ids) if (r.gridInfoMap?.[id]?.name) names.set(threadKey(id, true), r.gridInfoMap[id].name)
+    } catch (e) {
+      log('không lấy được tên nhóm:', e.message)
+    }
+    if (i + 50 < groups.length) await sleep(1000)
+  }
+}
+
 async function resolveNames(msgs) {
   const users = new Set()
   const groups = new Set()
@@ -140,24 +171,48 @@ async function resolveNames(msgs) {
     if (!isGroup && !m.isSelf && m.data.dName && !names.has(k)) names.set(k, m.data.dName)
     if (!names.has(k)) (isGroup ? groups : users).add(String(m.threadId))
   }
-  if (users.size) {
-    try {
-      const r = await api.getUserInfo([...users])
-      for (const id of users) {
-        const p = r.changed_profiles?.[id] ?? r.changed_profiles?.[id + '_0']
-        if (p) names.set(threadKey(id, false), p.displayName || p.zaloName)
+  await lookupNames(users, groups)
+}
+
+// ---------- Đồng bộ tin cũ từ điện thoại (như nút "Đồng bộ tin nhắn" của Zalo Web) ----------
+// Tin 1-1 không lưu trên máy chủ Zalo: chỉ điện thoại có. Điện thoại phải đang online và người dùng bấm đồng ý.
+
+const DEVICE = { [SyncDeviceStatus.WaitingConfirm]: 'waiting_confirm', [SyncDeviceStatus.Confirmed]: 'running', [SyncDeviceStatus.BypassConfirmed]: 'running' }
+
+async function syncFromPhone(days) {
+  st.sync = { status: 'requesting', days, conversations: 0, messages: 0, error: null }
+  try {
+    const res = await api.syncMessages({
+      from: Date.now() - days * 86_400_000,
+      deviceName: deviceNameOf(session?.userAgent),
+      onProgress: (p) => {
+        if (p.type === 'device_status' && DEVICE[p.status]) st.sync.status = DEVICE[p.status]
+        if (p.type === 'conversations') Object.assign(st.sync, { status: 'running', conversations: p.total })
+        if (p.type === 'messages') st.sync.messages = p.messages
+      },
+    })
+    const ownId = api.getOwnId()
+    const users = new Set()
+    const groups = new Set()
+    for (const c of res.conversations) {
+      if (!c.threadId) continue
+      if (c.type === ThreadType.Group) {
+        groups.add(c.threadId)
+        c.messages.forEach((m) => m.uidFrom && m.uidFrom !== ownId && users.add(m.uidFrom))
+      } else users.add(c.threadId)
+    }
+    await lookupNames(users, groups)
+    let n = 0
+    for (const c of res.conversations)
+      for (const ev of syncedToEvents(c, { ownId, names, selfName: st.account_name })) {
+        push(ev)
+        n++
       }
-    } catch (e) {
-      log('không lấy được tên khách:', e.message)
-    }
-  }
-  if (groups.size) {
-    try {
-      const r = await api.getGroupInfo([...groups])
-      for (const id of groups) if (r.gridInfoMap?.[id]?.name) names.set(threadKey(id, true), r.gridInfoMap[id].name)
-    } catch (e) {
-      log('không lấy được tên nhóm:', e.message)
-    }
+    st.sync = { status: 'done', days, conversations: res.conversations.length, messages: n, error: res.errors.length ? `${res.errors.length} hội thoại điện thoại không gửi được` : null }
+    log('đồng bộ từ điện thoại xong:', res.conversations.length, 'hội thoại,', n, 'tin')
+  } catch (e) {
+    st.sync = { ...st.sync, status: 'error', error: 'Đồng bộ không thành công: ' + e.message }
+    log(st.sync.error)
   }
 }
 
@@ -201,7 +256,7 @@ async function syncHistory() {
       await sleep(2000 + Math.random() * 2000) // như người cuộn lên xem tin cũ
     }
   }
-  log('kéo tin cũ xong')
+  log('lấy tin còn chờ trên máy chủ xong')
 }
 
 // ---------- Đẩy tin về ERP (có hàng chờ, ERP tắt thì giữ lại gửi sau) ----------
@@ -299,9 +354,12 @@ const routes = {
     setState('logged_out')
     return {}
   },
-  'POST /sync-history': async () => {
-    if (!api) throw Object.assign(new Error('Zalo cá nhân chưa kết nối'), { code: 409 })
-    syncHistory().catch((e) => log('kéo tin cũ lỗi:', e.message))
+  'POST /sync-history': async (req) => {
+    if (!api || st.state !== 'connected') throw Object.assign(new Error('Zalo cá nhân chưa kết nối'), { code: 409 })
+    if (['requesting', 'waiting_confirm', 'running'].includes(st.sync?.status)) throw Object.assign(new Error('Đang đồng bộ, chờ lần này xong'), { code: 409 })
+    const days = Number((await body(req)).days)
+    if (!Number.isInteger(days) || days < 1 || days > 365) throw Object.assign(new Error('Số ngày đồng bộ phải từ 1 đến 365'), { code: 422 })
+    syncFromPhone(days)
     return {}
   },
   'POST /send': async (req) => {

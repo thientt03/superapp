@@ -296,11 +296,12 @@ export interface ZaloPersonalStatus {
   account_name: string | null
   qr: string | null
   error: string | null
+  sync?: { status: 'requesting' | 'waiting_confirm' | 'running' | 'done' | 'error'; days: number; conversations: number; messages: number; error: string | null } | null
   quality: { reviewed: number; exact: number; edited: number; rejected: number; window: number; auto_blocked: string }
 }
 export const fetchZaloPersonal = () => request<ZaloPersonalStatus>('/api/zalo-personal')
-export const zaloPersonalCommand = (cmd: 'login' | 'logout' | 'sync') =>
-  request<ZaloPersonalStatus>(`/api/zalo-personal/${cmd}`, json('POST'))
+export const zaloPersonalCommand = (cmd: 'login' | 'logout' | 'sync', days?: number) =>
+  request<ZaloPersonalStatus>(`/api/zalo-personal/${cmd}${days ? `?days=${days}` : ''}`, json('POST'))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 
