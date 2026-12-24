@@ -16,3 +16,5 @@ def clean_tasks():
         conn.execute("TRUNCATE tasks RESTART IDENTITY")
         conn.execute("TRUNCATE approval_requests, approval_flow_steps RESTART IDENTITY CASCADE")
         conn.execute("TRUNCATE inbox_conversations, notifications RESTART IDENTITY CASCADE")
+        conn.execute("TRUNCATE style_examples RESTART IDENTITY")
+        conn.execute("UPDATE agent_settings SET style_guide = ''")

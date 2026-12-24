@@ -70,14 +70,11 @@ def _config() -> tuple[str, str, str]:
     return key, base, os.environ.get("LLM_MODEL", "deepseek-chat")
 
 
-def _chat(messages: list[dict]) -> dict:
+def _chat(messages: list[dict], with_tools: bool = True) -> dict:
     key, base, model = _config()
-    payload = {
-        "model": model,
-        "messages": messages,
-        "tools": [{"type": "function", "function": t} for t in tools.TOOLS],
-        "temperature": 0.3,
-    }
+    payload = {"model": model, "messages": messages, "temperature": 0.3}
+    if with_tools:
+        payload["tools"] = [{"type": "function", "function": t} for t in tools.TOOLS]
     req = urllib.request.Request(
         f"{base}/chat/completions",
         data=json.dumps(payload, ensure_ascii=False).encode(),
@@ -117,9 +114,33 @@ def _parse(content: str) -> _Answer:
         raise LLMError(f"LLM trả lời không đúng định dạng JSON yêu cầu: {text[:200]}") from e
 
 
-def draft(messages: list[dict], customer_name: str, channel: str) -> Draft:
+def _system(style_guide: str, examples: list[dict]) -> str:
+    """Văn phong nhân viên thật: bản mô tả + vài cặp hỏi/đáp giống tình huống hiện tại (few-shot)."""
+    parts = [SYSTEM]
+    if style_guide.strip():
+        parts.append("Văn phong của nhân viên công ty, hãy viết đúng như vậy:\n" + style_guide.strip())
+    if examples:
+        shots = "\n\n".join(f"Khách: {e['customer_text']}\nNhân viên: {e['reply']}" for e in examples)
+        parts.append("Ví dụ nhân viên đã trả lời khách (học giọng văn, cách xưng hô, độ dài; KHÔNG chép giá/số liệu trong ví dụ, "
+                     "số liệu chỉ lấy từ công cụ):\n" + shots)
+    return "\n\n".join(parts)
+
+
+def complete(system: str, user: str) -> str:
+    """Một lượt hỏi-đáp văn bản, không công cụ (vd. soạn bản mô tả văn phong)."""
+    msg = _chat([{"role": "system", "content": system}, {"role": "user", "content": user}], with_tools=False)
+    text = (msg.get("content") or "").strip()
+    if not text:
+        raise LLMError("LLM trả lời rỗng")
+    return text
+
+
+def draft(messages: list[dict], customer_name: str, channel: str, style_guide: str = "", examples: list[dict] | None = None) -> Draft:
     """messages: [{"direction": "in"|"out", "body": str}], tin cuối nên là của khách."""
-    convo = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _transcript(messages, customer_name, channel)}]
+    convo = [
+        {"role": "system", "content": _system(style_guide, examples or [])},
+        {"role": "user", "content": _transcript(messages, customer_name, channel)},
+    ]
     facts: list[dict] = []
     for _ in range(MAX_ROUNDS):
         msg = _chat(convo)

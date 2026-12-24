@@ -29,7 +29,7 @@ describe('App', () => {
     expect(router.currentRoute.value.query.redirect).toBe('/dashboard')
   })
 
-  it('có token thì sidebar đủ mục cấp 1 và 47 mục con', async () => {
+  it('có token thì sidebar đủ mục cấp 1 và 48 mục con', async () => {
     setToken('t')
     mockFetch((u) => (u.includes('/api/dashboard') ? res(200, dash()) : res(200, { items: [], next_cursor: null })))
     const w = await mountApp()
@@ -38,7 +38,7 @@ describe('App', () => {
     const top = nav.findAll(':scope > a')
     expect(top.map((a) => a.text())).toEqual(expect.arrayContaining(['Tổng Quan', 'Công Việc', 'Phê Duyệt3', 'Báo Cáo & Thống Kê']))
     expect(top).toHaveLength(4)
-    expect(nav.findAll('div.pl-8 a')).toHaveLength(47)
+    expect(nav.findAll('div.pl-8 a')).toHaveLength(48)
     expect(w.find('aside').text()).toContain('Nguyễn Văn A')
   })
 

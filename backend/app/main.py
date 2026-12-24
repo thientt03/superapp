@@ -11,7 +11,8 @@ from typing import Literal
 
 from fastapi import Query
 
-from app import approvals, auth, inbox, notifications, store, tasks
+from app import approvals, auth, db, inbox, notifications, store, tasks
+from app.agent import llm, style
 from app.schemas import (
     ApprovalApprove,
     ApprovalCreate,
@@ -30,6 +31,10 @@ from app.schemas import (
     DraftApprove,
     InboxStatus,
     NotificationFeed,
+    StyleGuide,
+    StyleImport,
+    StyleImportResult,
+    StyleInfo,
     ReplyCreate,
     SimulateIncoming,
     Dashboard,
@@ -345,6 +350,53 @@ def inbox_draft_approve(draft_id: int, body: DraftApprove, user_id: str = Depend
 @app.post("/api/inbox/drafts/{draft_id}/reject", response_model=ConversationDetail)
 def inbox_draft_reject(draft_id: int, user_id: str = Depends(current_user)):
     return _inbox(inbox.reject_draft, user_id, draft_id)
+
+
+# ---------- Agent: học văn phong (chỉ admin) ----------
+
+
+def admin_user(user_id: str = Depends(current_user)) -> str:
+    with db.pool().connection() as conn:
+        r = conn.execute("SELECT is_admin FROM employees WHERE id = %s", (user_id,)).fetchone()
+    if not (r and r["is_admin"]):
+        raise HTTPException(403, "Chỉ quản trị viên được cấu hình agent")
+    return user_id
+
+
+def _style(fn, *args):
+    try:
+        return fn(*args)
+    except style.Invalid as e:
+        raise HTTPException(422, str(e))
+    except llm.LLMError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/agent/style", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+def agent_style():
+    return style.info()
+
+
+@app.post("/api/agent/style/import", response_model=StyleImportResult, dependencies=[Depends(admin_user)])
+def agent_style_import(body: StyleImport):
+    return _style(style.import_history, body.format, body.content, body.staff_names, body.dry_run)
+
+
+@app.put("/api/agent/style/guide", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+def agent_style_guide(body: StyleGuide):
+    style.save_guide(body.style_guide)
+    return style.info()
+
+
+@app.post("/api/agent/style/guide/draft", response_model=StyleGuide, dependencies=[Depends(admin_user)])
+def agent_style_guide_draft():
+    return StyleGuide(style_guide=_style(style.draft_guide))
+
+
+@app.delete("/api/agent/style/examples", response_model=StyleInfo, dependencies=[Depends(admin_user)])
+def agent_style_clear():
+    style.clear_imported()
+    return style.info()
 
 
 @app.post("/api/inbox/simulate", response_model=ConversationDetail, status_code=201, dependencies=[Depends(current_token)])

@@ -31,7 +31,7 @@ def reset(monkeypatch):
     monkeypatch.setattr(llm, "configured", lambda: True)
     monkeypatch.setattr(policy, "AUTO_TOPICS", frozenset())  # mặc định trong test: mọi nháp chờ duyệt
     calls = []
-    monkeypatch.setattr(llm, "draft", lambda msgs, name, ch: calls.append(msgs) or Gen.next())
+    monkeypatch.setattr(llm, "draft", lambda msgs, name, ch, guide="", examples=None: calls.append(msgs) or Gen.next())
     Gen.queue = [draft_of(topic="hoi_gia", risk="medium")]
     with db.pool().connection() as conn:
         conn.execute("UPDATE agent_settings SET enabled = true, review_minutes = 15, pause_minutes = 120, max_auto_per_hour = 5")
@@ -112,7 +112,7 @@ def test_message_arriving_while_drafting_discards_and_requeues(monkeypatch):
     cid = customer("Alo")
     tick(20)
 
-    def slow_draft(msgs, name, ch):
+    def slow_draft(msgs, name, ch, guide="", examples=None):
         customer("À cho hỏi thêm")  # khách nhắn tiếp khi AI đang soạn
         return draft_of()
 

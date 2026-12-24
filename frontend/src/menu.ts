@@ -72,6 +72,7 @@ export const MENU: MenuEntry[] = [
     leaf('/settings/departments', 'Phòng Ban', 'building-user text-indigo-400', () => import('./views/settings/SettingsDepartmentsView.vue')),
     leaf('/settings/positions', 'Vị Trí Công Việc', 'briefcase text-cyan-400', () => import('./views/settings/SettingsPositionsView.vue')),
     leaf('/settings/company', 'Công Ty', 'building-shield text-rose-400', () => import('./views/settings/SettingsCompanyView.vue')),
+    leaf('/settings/agent', 'Agent CSKH', 'robot text-violet-400', () => import('./views/settings/SettingsAgentView.vue')),
   ]),
 ]
 

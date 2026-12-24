@@ -10,7 +10,7 @@ import time
 from datetime import datetime, timedelta
 
 from app import db, inbox, notifications, store
-from app.agent import jobs, llm, policy
+from app.agent import jobs, llm, policy, style
 
 log = logging.getLogger("agent.worker")
 IDLE_SLEEP = 2.0
@@ -44,7 +44,13 @@ def handle(job: dict, now: datetime) -> tuple[str, str]:
         return "skipped", "Chưa cấu hình LLM_API_KEY"
 
     last_id = msgs[-1]["id"]
-    d = llm.draft(msgs, conv["customer_name"], conv["channel"])  # chậm: gọi ngoài transaction
+    asked = []  # các tin khách liền cuối, dùng để tìm ví dụ văn phong giống nhất
+    for m in reversed(msgs):
+        if m["direction"] != "in":
+            break
+        asked.insert(0, m["body"])
+    guide, examples = style.context("\n".join(asked))
+    d = llm.draft(msgs, conv["customer_name"], conv["channel"], guide, examples)  # chậm: gọi ngoài transaction
 
     with db.pool().connection() as conn, conn.transaction():
         conn.execute("SELECT 1 FROM inbox_conversations WHERE id = %s FOR UPDATE", (conv_id,))

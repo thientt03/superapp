@@ -281,6 +281,38 @@ class ConversationUpdate(BaseModel):
     agent_enabled: StrictBool | None = None
 
 
+class StyleInfo(BaseModel):
+    style_guide: str
+    imported: int
+    approved: int
+
+
+class StyleImport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    format: Literal["text", "facebook"]
+    content: str = Field(min_length=1, max_length=5_000_000)
+    staff_names: list[Annotated[str, StringConstraints(min_length=1, max_length=100)]] = Field(min_length=1, max_length=10)
+    dry_run: StrictBool = False
+
+
+class StylePair(BaseModel):
+    customer_text: str
+    reply: str
+
+
+class StyleImportResult(BaseModel):
+    conversations: int
+    pairs: int
+    added: int
+    duplicates: int
+    samples: list[StylePair]
+
+
+class StyleGuide(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    style_guide: str = Field(max_length=4000)
+
+
 class SimulateIncoming(BaseModel):
     model_config = ConfigDict(extra="forbid")
     channel: Channel

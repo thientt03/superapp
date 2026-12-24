@@ -9,7 +9,7 @@ import json
 import sys
 
 from app import db
-from app.agent import llm
+from app.agent import llm, style
 
 
 def _load(conv_id: int) -> tuple[list[dict], str, str]:
@@ -37,7 +37,10 @@ def main() -> None:
     for m in msgs[-6:]:
         print(("KHÁCH  " if m["direction"] == "in" else "NV     ") + m["body"])
     try:
-        d = llm.draft(msgs, name, channel)
+        asked = [m["body"] for m in msgs[-3:] if m["direction"] == "in"]
+        guide, examples = style.context("\n".join(asked))
+        print(f"(văn phong: {'có' if guide else 'chưa có'} bản mô tả, {len(examples)} ví dụ)")
+        d = llm.draft(msgs, name, channel, guide, examples)
     except llm.LLMError as e:
         sys.exit(f"Lỗi: {e}")
     print("\n--- NHÁP CỦA AGENT ---")

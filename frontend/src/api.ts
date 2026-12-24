@@ -262,6 +262,24 @@ export const updateConversation = (id: number, patch: { assignee_ids?: string[];
 export const approveDraft = (id: number, body?: string) =>
   request<ConversationDetail>(`/api/inbox/drafts/${id}/approve`, json('POST', body === undefined ? {} : { body }))
 export const rejectDraft = (id: number) => request<ConversationDetail>(`/api/inbox/drafts/${id}/reject`, json('POST'))
+export interface StyleInfo {
+  style_guide: string
+  imported: number
+  approved: number
+}
+export interface StyleImportResult {
+  conversations: number
+  pairs: number
+  added: number
+  duplicates: number
+  samples: { customer_text: string; reply: string }[]
+}
+export const fetchStyle = () => request<StyleInfo>('/api/agent/style')
+export const importStyle = (b: { format: 'text' | 'facebook'; content: string; staff_names: string[]; dry_run: boolean }) =>
+  request<StyleImportResult>('/api/agent/style/import', json('POST', b))
+export const saveStyleGuide = (style_guide: string) => request<StyleInfo>('/api/agent/style/guide', json('PUT', { style_guide }))
+export const draftStyleGuide = () => request<{ style_guide: string }>('/api/agent/style/guide/draft', json('POST'))
+export const clearStyleExamples = () => request<StyleInfo>('/api/agent/style/examples', json('DELETE'))
 export const simulateIncoming = (b: { channel: Channel; customer_name: string; body: string }) =>
   request<ConversationDetail>('/api/inbox/simulate', json('POST', b))
 

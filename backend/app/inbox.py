@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta
 
 from app import db, notifications, store
-from app.agent import jobs
+from app.agent import jobs, style
 from app.schemas import (
     ChannelInfo,
     Conversation,
@@ -253,10 +253,12 @@ def deliver_draft(draft_id: int, text: str, status: str, user_id: str | None) ->
     with db.pool().connection() as conn, conn.transaction():
         now = store.now()
         _store_out(conn, r["id"], text, user_id, user_id is None, draft_id, now)
-        conn.execute(
-            "UPDATE inbox_drafts SET status = %s, final_text = %s, decided_by = %s, decided_at = %s WHERE id = %s",
+        d = conn.execute(
+            "UPDATE inbox_drafts SET status = %s, final_text = %s, decided_by = %s, decided_at = %s WHERE id = %s RETURNING *",
             (status, text, user_id, now, draft_id),
-        )
+        ).fetchone()
+        if user_id is not None:  # người đã duyệt/sửa = câu trả lời đúng văn phong, agent học thêm
+            style.learn_from_draft(conn, d, text)
 
 
 def _take_pending(draft_id: int, new_status: str, user_id: str) -> dict:
